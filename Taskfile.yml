@@ -1,0 +1,145 @@
+# https://taskfile.dev
+
+version: "3"
+
+vars:
+  BIN_DIR: bin
+  MIGRATIONS_PATH: migrations
+  SQLC_CONFIG: sqlc/sqlc.yaml
+  # DSN: Use environment variables from .env
+  DSN: "postgres://{{.DB_USER}}:{{.DB_PASSWORD}}@{{.DB_HOST}}:{{.DB_PORT}}/{{.DB_NAME}}?sslmode=disable"
+
+dotenv:
+  - ".env"
+
+tasks:
+  default:
+    desc: "Available tasks"
+    cmds:
+      - task --list
+
+  ## Dependency Management
+  tidy:
+    desc: "Run go mod tidy"
+    cmds:
+      - go mod tidy
+
+  install:
+    desc: "Install development tools"
+    cmds:
+      - go install github.com/sqlc-dev/sqlc/cmd/sqlc@latest
+      - go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+      - go install github.com/air-verse/air@latest
+      - go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+
+  ## Docker Infrastructure
+  docker:up:
+    desc: "Start docker containers"
+    cmds:
+      - docker compose up -d
+
+  docker:down:
+    desc: "Stop docker containers"
+    cmds:
+      - docker compose down
+
+  docker:logs:
+    desc: "Follow docker logs"
+    cmds:
+      - docker compose logs -f
+
+  ## Database & Migrations
+  db:create:
+    desc: "Create database if not exists"
+    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -c "CREATE DATABASE {{.DB_NAME}};" || true
+    requires:
+      vars: [DB_USER, DB_NAME]
+
+  db:drop:
+    desc: "Drop database"
+    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -c "DROP DATABASE {{.DB_NAME}};"
+    requires:
+      vars: [DB_USER, DB_NAME]
+
+  db:cli:
+    desc: "Open database CLI"
+    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -d {{.DB_NAME}}
+    requires:
+      vars: [DB_USER, DB_NAME]
+
+  migrate:up:
+    desc: "Run migrations"
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DSN}}" up
+    requires:
+      vars: [DSN]
+
+  migrate:down:
+    desc: "Rollback migrations"
+    cmds:
+      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DSN}}" down 1
+    requires:
+      vars: [DSN]
+
+  migrate:create:
+    desc: "Create a new migration (usage: task migrate:create name=my_migration)"
+    cmds:
+      - migrate create -ext sql -dir {{.MIGRATIONS_PATH}} -seq {{.name}}
+    requires:
+      vars: [name]
+
+  sqlc:
+    desc: "Generate Go code from SQL"
+    cmds:
+      - sqlc generate -f {{.SQLC_CONFIG}}
+
+  ## Build & Run
+  build:api:
+    desc: "Build API server"
+    cmds:
+      - go build -o {{.BIN_DIR}}/api ./cmd/api
+
+  build:worker:
+    desc: "Build background worker"
+    cmds:
+      - go build -o {{.BIN_DIR}}/worker ./cmd/worker
+
+  build:
+    desc: "Build all binaries"
+    deps: [build:api, build:worker]
+
+  dev:api:
+    desc: "Run API with live reload"
+    cmds:
+      - air -c .air.api.toml
+
+  dev:worker:
+    desc: "Run worker with live reload"
+    cmds:
+      - air -c .air.worker.toml
+
+  ## Quality Control
+  lint:
+    desc: "Run linter"
+    cmds:
+      - golangci-lint run ./...
+
+  test:
+    desc: "Run unit tests"
+    cmds:
+      - go test -v ./... -race -cover
+
+  test:integration:
+    desc: "Run integration tests"
+    cmds:
+      - go test -v ./src/test/integration/... -tags=integration
+
+  ## Full initialization
+  init:
+    desc: "Initialize the project (docker, migrations, build)"
+    cmds:
+      - task: docker:up
+      - sleep 5 # Wait for DB to be ready
+      - task: db:create
+      - task: migrate:up
+      - task: build
