@@ -8,3 +8,8 @@ sql:
         package: "db"
         out: "services/shared/adapter/storage/postgres/db"
         sql_package: "pgx/v5"
+        overrides:
+          - db_type: "numeric"
+            go_type: "github.com/shopspring/decimal.Decimal"
+          - db_type: "decimal"
+            go_type: "github.com/shopspring/decimal.Decimal"
