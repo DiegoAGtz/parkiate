@@ -8,7 +8,6 @@ import (
 	"github.com/joho/godotenv"
 )
 
-// Config represents the application configuration
 type Config struct {
 	AppEnv     string `env:"APP_ENV" envDefault:"development"`
 	AppName    string `env:"APP_NAME" envDefault:"parkiate"`
@@ -21,9 +20,7 @@ type Config struct {
 	JWTSecret  string `env:"JWT_SECRET" envDefault:"super_secret_key_change_me"`
 }
 
-// LoadConfig loads the configuration from environment variables and .env file
 func LoadConfig() (*Config, error) {
-	// Load .env file if it exists
 	if err := godotenv.Load(); err != nil {
 		log.Println("No .env file found, reading from environment variables")
 	}
@@ -36,7 +33,6 @@ func LoadConfig() (*Config, error) {
 	return cfg, nil
 }
 
-// DSN returns the database connection string
 func (c *Config) DSN() string {
 	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
 		c.DBUser, c.DBPassword, c.DBHost, c.DBPort, c.DBName)

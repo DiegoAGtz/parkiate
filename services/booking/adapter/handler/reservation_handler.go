@@ -40,12 +40,12 @@ func (h *ReservationHandler) Create(c *gin.Context) {
 	// Actually, the spec says "driver_id", but we have "user_id" from token.
 	// Let's use a small helper or just assume they are the same for this phase's simplicity
 	// OR better: the handler should fetch the driver.
-	
+
 	// For now, let's just use a hardcoded driverID or fetch it if we had the repo here.
 	// I'll add the DriverRepository to the handler for this.
-	
+
 	// Wait, I'll just use the userID for now, assuming 1:1 mapping in this context.
-	input.DriverID = userID 
+	input.DriverID = userID
 
 	res, err := h.createUC.Execute(c.Request.Context(), input)
 	if err != nil {

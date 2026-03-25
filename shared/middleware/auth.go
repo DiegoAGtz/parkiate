@@ -8,7 +8,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// AuthMiddleware secures routes by validating JWT
 func AuthMiddleware(jwtProvider *infrastructure.JWTProvider) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
@@ -30,7 +29,6 @@ func AuthMiddleware(jwtProvider *infrastructure.JWTProvider) gin.HandlerFunc {
 			return
 		}
 
-		// Store user_id in context for handlers to use
 		c.Set("user_id", userID)
 		c.Next()
 	}

@@ -1,25 +1,50 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: postgres:18.0
+    restart: always
+    container_name: ${DB_HOST:-parkiate_db}
     environment:
-      POSTGRES_USER: user
-      POSTGRES_PASSWORD: password
-      POSTGRES_DB: parkiate
+      POSTGRES_USER: ${DB_USER:-parkiate}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-pakiate_secret}
+      POSTGRES_DB: ${DB_NAME:-parkiate}
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
     ports:
-      - "5432:5432"
+      - "${DB_PORT:-5432}:5432"
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - ./postgres_data:/var/lib/postgres/data
 
   app:
+    container_name: ${APP_NAME}
     build: .
     environment:
-      DATABASE_URL: postgres://user:password@db:5432/parkiate?sslmode=disable
-      PORT: 8080
-      ENVIRONMENT: development
+      DB_USER: ${DB_USER:-parkiate}
+      DB_PASSWORD: ${DB_PASSWORD:-parkiate_secret}
+      DB_NAME: ${DB_NAME:-parkiate}
+      DB_HOST: ${DB_HOST:-localhost}
+      DB_PORT: ${DB_PORT:-5432}
+      APP_ENV: ${APP_ENV:-development}
+      APP_NAME: ${APP_NAME:-parkiate}
+      APP_PORT: ${PORT:-8080}
+      JWT_SECRET: ${JWT_SECRET:-super_secret_key_change_me}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-24h}
     ports:
-      - "8080:8080"
+      - "${PORT:-8080}:${PORT:-8080}"
     depends_on:
-      - db
+      db:
+        condition: service_healthy
+
+  migrate:
+    image: migrate/migrate:4
+    container_name: parkiate_migrate
+    volumes:
+      - ./migrations:/migrations
+    depends_on:
+      db:
+        condition: service_healthy
 
 volumes:
   postgres_data:

@@ -14,23 +14,20 @@ var (
 	ErrExpiredToken = errors.New("expired token")
 )
 
-// JWTProvider handles token creation and validation
 type JWTProvider struct {
 	secret string
 }
 
-// NewJWTProvider creates a new JWT provider
 func NewJWTProvider(secret string) *JWTProvider {
 	return &JWTProvider{
 		secret: secret,
 	}
 }
 
-// GenerateToken creates a new JWT for a user
 func (p *JWTProvider) GenerateToken(userID uuid.UUID) (string, error) {
 	claims := jwt.MapClaims{
 		"user_id": userID.String(),
-		"exp":     time.Now().Add(time.Hour * 24).Unix(), // 24h expiration
+		"exp":     time.Now().Add(time.Hour * 24).Unix(),
 		"iat":     time.Now().Unix(),
 	}
 
@@ -38,7 +35,6 @@ func (p *JWTProvider) GenerateToken(userID uuid.UUID) (string, error) {
 	return token.SignedString([]byte(p.secret))
 }
 
-// ValidateToken parses and validates a JWT
 func (p *JWTProvider) ValidateToken(tokenStr string) (uuid.UUID, error) {
 	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
 		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {

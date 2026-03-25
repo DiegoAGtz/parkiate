@@ -1,12 +1,9 @@
-# https://taskfile.dev
-
 version: "3"
 
 vars:
   BIN_DIR: bin
   MIGRATIONS_PATH: migrations
   SQLC_CONFIG: sqlc/sqlc.yaml
-  # DSN: Use environment variables from .env
   DSN: "postgres://{{.DB_USER}}:{{.DB_PASSWORD}}@{{.DB_HOST}}:{{.DB_PORT}}/{{.DB_NAME}}?sslmode=disable"
 
 dotenv:
@@ -18,7 +15,6 @@ tasks:
     cmds:
       - task --list
 
-  ## Dependency Management
   tidy:
     desc: "Run go mod tidy"
     cmds:
@@ -32,7 +28,6 @@ tasks:
       - go install github.com/air-verse/air@latest
       - go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 
-  ## Docker Infrastructure
   docker:up:
     desc: "Start docker containers"
     cmds:
@@ -48,24 +43,27 @@ tasks:
     cmds:
       - docker compose logs -f
 
-  ## Database & Migrations
   db:create:
     desc: "Create database if not exists"
-    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -c "CREATE DATABASE {{.DB_NAME}};" || true
+    cmds:
+      - |
+        docker exec {{.DB_HOST}} psql -U {{.DB_USER}} -tc "SELECT 1 FROM pg_database WHERE datname='{{.DB_NAME}}'" | \
+        grep -q 1 || \
+        docker exec {{.DB_HOST}} psql -U {{.DB_USER}} -c "CREATE DATABASE {{.DB_NAME}};"
     requires:
-      vars: [DB_USER, DB_NAME]
+      vars: [DB_HOST, DB_USER, DB_NAME]
 
   db:drop:
     desc: "Drop database"
-    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -c "DROP DATABASE {{.DB_NAME}};"
+    cmd: docker exec {{.DB_HOST}} psql -U {{.DB_USER}} -c "DROP DATABASE {{.DB_NAME}};"
     requires:
-      vars: [DB_USER, DB_NAME]
+      vars: [DB_HOST, DB_USER, DB_NAME]
 
   db:cli:
     desc: "Open database CLI"
-    cmd: docker exec -it go-pos_postgres psql -U {{.DB_USER}} -d {{.DB_NAME}}
+    cmd: docker exec -it {{.DB_HOST}} psql -U {{.DB_USER}} -d {{.DB_NAME}}
     requires:
-      vars: [DB_USER, DB_NAME]
+      vars: [DB_HOST, DB_USER, DB_NAME]
 
   db:seed:
     desc: "Populate database with dummy data"
@@ -75,21 +73,21 @@ tasks:
   migrate:up:
     desc: "Run migrations"
     cmds:
-      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DSN}}" up
+      - docker compose run --rm migrate -path /migrations -database "{{.DSN}}" up
     requires:
       vars: [DSN]
 
   migrate:down:
     desc: "Rollback migrations"
     cmds:
-      - migrate -path {{.MIGRATIONS_PATH}} -database "{{.DSN}}" down 1
+      - docker compose run --rm migrate -path /migrations -database "{{.DSN}}" down 1
     requires:
       vars: [DSN]
 
   migrate:create:
     desc: "Create a new migration (usage: task migrate:create name=my_migration)"
     cmds:
-      - migrate create -ext sql -dir {{.MIGRATIONS_PATH}} -seq {{.name}}
+      - docker compose run --rm migrate create -ext sql -dir /migrations -seq {{.name}}
     requires:
       vars: [name]
 
@@ -98,7 +96,6 @@ tasks:
     cmds:
       - sqlc generate -f {{.SQLC_CONFIG}}
 
-  ## Build & Run
   build:api:
     desc: "Build API server"
     cmds:
@@ -123,7 +120,6 @@ tasks:
     cmds:
       - air -c .air.worker.toml
 
-  ## Quality Control
   lint:
     desc: "Run linter"
     cmds:
@@ -139,12 +135,11 @@ tasks:
     cmds:
       - go test -v ./src/test/integration/... -tags=integration
 
-  ## Full initialization
   init:
     desc: "Initialize the project (docker, migrations, build)"
     cmds:
       - task: docker:up
-      - sleep 5 # Wait for DB to be ready
+      - sleep 5
       - task: db:create
       - task: migrate:up
       - task: build

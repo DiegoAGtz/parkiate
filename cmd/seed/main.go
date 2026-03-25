@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"time"
 
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
 	"github.com/diegoagtz/parking/shared/infrastructure"
@@ -31,7 +30,6 @@ func main() {
 
 	fmt.Println("🌱 Seeding database...")
 
-	// 1. Create Amenities
 	fmt.Println("  - Seeding amenities...")
 	evCharging, _ := queries.CreateAmenity(ctx, db.CreateAmenityParams{
 		Name:        "EV Charging",
@@ -45,7 +43,6 @@ func main() {
 		Price:       decimal.NewFromFloat(2.00),
 	})
 
-	// 2. Create Users & Drivers
 	fmt.Println("  - Seeding users and drivers...")
 	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
 
@@ -80,7 +77,6 @@ func main() {
 		}
 	}
 
-	// 3. Create Parking Facilities
 	fmt.Println("  - Seeding parking facilities...")
 	parkings := []struct {
 		name      string
@@ -107,7 +103,6 @@ func main() {
 			continue
 		}
 
-		// Create Spots for each parking
 		for i := 1; i <= 5; i++ {
 			size := "standard"
 			if i%3 == 0 {
@@ -127,7 +122,6 @@ func main() {
 				continue
 			}
 
-			// Add amenities to some spots
 			for _, amID := range p.amenities {
 				_ = queries.CreateParkingSpotDetail(ctx, db.CreateParkingSpotDetailParams{
 					ParkingSpotID: spot.ID,
