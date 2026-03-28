@@ -19,11 +19,17 @@ func main() {
 		log.Fatalf("failed to load configuration: %v", err)
 	}
 
-	pool, err := pgxpool.New(context.Background(), cfg.DSN())
+	dsn := cfg.DSN()
+
+	pool, err := pgxpool.New(context.Background(), dsn)
 	if err != nil {
-		log.Fatalf("failed to connect to database: %v", err)
+		log.Fatalf("failed to create pool: %v", err)
 	}
 	defer pool.Close()
+
+	if err := pool.Ping(context.Background()); err != nil {
+		log.Fatalf("failed to connect to database: %v", err)
+	}
 
 	queries := db.New(pool)
 	ctx := context.Background()

@@ -66,9 +66,9 @@ tasks:
       vars: [DB_HOST, DB_USER, DB_NAME]
 
   db:seed:
-    desc: "Populate database with dummy data"
+    desc: "Populate database with dummy data (Inside Docker)"
     cmds:
-      - go run ./cmd/seed/main.go
+      - docker compose run --rm app go run ./cmd/seed/main.go
 
   migrate:up:
     desc: "Run migrations"
@@ -111,12 +111,13 @@ tasks:
     deps: [build:api, build:worker]
 
   dev:api:
-    desc: "Run API with live reload"
+    desc: "Run API with live reload (Inside Docker)"
     cmds:
-      - air -c .air.api.toml
+      - docker compose up --build app
 
   dev:worker:
     desc: "Run worker with live reload"
+    deps: [docker:up]
     cmds:
       - air -c .air.worker.toml
 

@@ -60,11 +60,6 @@ func (h *ParkingHandler) Search(c *gin.Context) {
 	page, _ := strconv.Atoi(pageStr)
 	limit, _ := strconv.Atoi(limitStr)
 
-	if query == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "query is required"})
-		return
-	}
-
 	parkings, err := h.discoveryUC.Search(c.Request.Context(), domain.SearchParams{
 		Query: query,
 		Page:  page,

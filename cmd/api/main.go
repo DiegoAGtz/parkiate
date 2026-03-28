@@ -83,10 +83,17 @@ func main() {
 
 	v1 := router.Group("/v1")
 	{
+
+        v1.GET("/health", func(c *gin.Context) {
+            c.JSON(http.StatusOK, "OK")
+        })
+
 		auth := v1.Group("/auth")
 		{
 			auth.POST("/login", authHandler.Login)
-		}
+        }
+
+		v1.GET("/parkings", parkingHandler.Search)
 
 		parking := v1.Group("/parking")
 		{
