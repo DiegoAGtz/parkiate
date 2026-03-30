@@ -26,45 +26,55 @@ INSERT INTO parking_spot_details (
     $1, $2, $3
 );
 
--- name: GetNearbyParking :many
+-- name: ListParkings :many
 SELECT
     p.*,
     COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
     COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
     COALESCE((SELECT AVG(r.rating)::float FROM ratings r
      JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
      WHERE ps.parking_id = p.id), 0.0)::float as average_rating
 FROM parking p
-WHERE p.status = 'active'
--- Simple distance calculation (miles)
-AND (3959 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(p.latitude)))) < sqlc.arg(radius)::float
-ORDER BY (3959 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(p.latitude)))) ASC
-LIMIT sqlc.arg(lim)::int;
-
--- name: SearchParking :many
-SELECT
-    p.*,
-    COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
-    COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
-    COALESCE((SELECT AVG(r.rating)::float FROM ratings r
-     JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
-     WHERE ps.parking_id = p.id), 0.0)::float as average_rating
-FROM parking p
-WHERE p.status = 'active'
-AND (p.name ILIKE '%' || sqlc.arg(query)::text || '%' OR p.address ILIKE '%' || sqlc.arg(query)::text || '%')
+WHERE p.status = 'open'
+AND (sqlc.arg(query)::text = '' OR p.name ILIKE '%' || sqlc.arg(query)::text || '%' OR p.address ILIKE '%' || sqlc.arg(query)::text || '%')
 ORDER BY p.name ASC
 LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
 
--- name: AutocompleteParking :many
-SELECT id, name as description
+-- name: ListParkingsNearby :many
+SELECT
+    p.*,
+    COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
+    COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
+    COALESCE((SELECT AVG(r.rating)::float FROM ratings r
+     JOIN reservations res ON r.reservation_id = res.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
+     WHERE ps.parking_id = p.id), 0.0)::float as average_rating,
+    (6371 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(p.latitude))))::float as distance_km
+FROM parking p
+WHERE p.status = 'open'
+AND (6371 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(p.latitude)))) < sqlc.arg(radius_km)::float
+AND (sqlc.arg(query)::text = '' OR p.name ILIKE '%' || sqlc.arg(query)::text || '%' OR p.address ILIKE '%' || sqlc.arg(query)::text || '%')
+ORDER BY distance_km ASC
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: ListParkingPins :many
+SELECT id, name, latitude, longitude
 FROM parking
-WHERE name ILIKE sqlc.arg(query)::text || '%'
-AND status = 'active'
-LIMIT 10;
+WHERE status = 'open'
+AND (sqlc.arg(query)::text = '' OR name ILIKE '%' || sqlc.arg(query)::text || '%' OR address ILIKE '%' || sqlc.arg(query)::text || '%')
+ORDER BY name ASC
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
+
+-- name: ListParkingPinsNearby :many
+SELECT id, name, latitude, longitude,
+    (6371 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(latitude)) * cos(radians(longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(latitude))))::float as distance_km
+FROM parking
+WHERE status = 'open'
+AND (6371 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(latitude)) * cos(radians(longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(latitude)))) < sqlc.arg(radius_km)::float
+AND (sqlc.arg(query)::text = '' OR name ILIKE '%' || sqlc.arg(query)::text || '%' OR address ILIKE '%' || sqlc.arg(query)::text || '%')
+ORDER BY distance_km ASC
+LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
 
 -- name: GetParkingByID :one
 SELECT
@@ -73,8 +83,7 @@ SELECT
     COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
     COALESCE((SELECT AVG(r.rating)::float FROM ratings r
      JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
      WHERE ps.parking_id = p.id), 0.0)::float as average_rating
 FROM parking p
 WHERE p.id = $1 LIMIT 1;
@@ -91,3 +100,33 @@ FROM amenities a
 JOIN parking_spot_details psd ON a.id = psd.amenity_id
 JOIN parking_spots ps ON psd.parking_spot_id = ps.id
 WHERE ps.parking_id = $1;
+
+-- name: GetTimetableByParkingID :many
+SELECT t.*
+FROM timetables t
+JOIN parking_spots ps ON t.parking_spot_id = ps.id
+WHERE ps.parking_id = $1
+ORDER BY t.week_day;
+
+-- name: GetRatingsByParkingID :many
+SELECT r.*, u.name as user_name
+FROM ratings r
+JOIN users u ON r.user_id = u.id
+JOIN reservations res ON r.reservation_id = res.id
+JOIN parking_spots ps ON res.parking_spot_id = ps.id
+WHERE ps.parking_id = $1
+ORDER BY r.created_at DESC;
+
+-- name: GetRatingByReservationIDAndUserID :one
+SELECT r.*
+FROM ratings r
+WHERE r.reservation_id = $1
+AND r.user_id = $2
+LIMIT 1;
+
+-- name: CreateRating :one
+INSERT INTO ratings (
+    user_id, reservation_id, description, rating
+) VALUES (
+    $1, $2, $3, $4
+) RETURNING *;

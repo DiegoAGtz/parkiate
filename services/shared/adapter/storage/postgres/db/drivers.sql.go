@@ -90,3 +90,35 @@ func (q *Queries) GetDriverByUserID(ctx context.Context, userID pgtype.UUID) (Dr
 	)
 	return i, err
 }
+
+const updateDriverProfile = `-- name: UpdateDriverProfile :one
+UPDATE drivers
+SET
+    name = COALESCE($1::varchar, name),
+    phone = COALESCE($2::varchar, phone),
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = $3
+RETURNING id, user_id, name, email, phone, notifications_enabled, created_at, updated_at
+`
+
+type UpdateDriverProfileParams struct {
+	Name  pgtype.Text
+	Phone pgtype.Text
+	ID    pgtype.UUID
+}
+
+func (q *Queries) UpdateDriverProfile(ctx context.Context, arg UpdateDriverProfileParams) (Driver, error) {
+	row := q.db.QueryRow(ctx, updateDriverProfile, arg.Name, arg.Phone, arg.ID)
+	var i Driver
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.Name,
+		&i.Email,
+		&i.Phone,
+		&i.NotificationsEnabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}

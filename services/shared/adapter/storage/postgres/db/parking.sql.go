@@ -9,41 +9,8 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
+	decimal "github.com/shopspring/decimal"
 )
-
-const autocompleteParking = `-- name: AutocompleteParking :many
-SELECT id, name as description
-FROM parking
-WHERE name ILIKE $1::text || '%'
-AND status = 'active'
-LIMIT 10
-`
-
-type AutocompleteParkingRow struct {
-	ID          pgtype.UUID
-	Description string
-}
-
-func (q *Queries) AutocompleteParking(ctx context.Context, query string) ([]AutocompleteParkingRow, error) {
-	rows, err := q.db.Query(ctx, autocompleteParking, query)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []AutocompleteParkingRow
-	for rows.Next() {
-		var i AutocompleteParkingRow
-		if err := rows.Scan(&i.ID, &i.Description); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
 
 const createAmenity = `-- name: CreateAmenity :one
 INSERT INTO amenities (
@@ -168,6 +135,40 @@ func (q *Queries) CreateParkingSpotDetail(ctx context.Context, arg CreateParking
 	return err
 }
 
+const createRating = `-- name: CreateRating :one
+INSERT INTO ratings (
+    user_id, reservation_id, description, rating
+) VALUES (
+    $1, $2, $3, $4
+) RETURNING id, user_id, reservation_id, description, rating, created_at
+`
+
+type CreateRatingParams struct {
+	UserID        pgtype.UUID
+	ReservationID pgtype.UUID
+	Description   pgtype.Text
+	Rating        int32
+}
+
+func (q *Queries) CreateRating(ctx context.Context, arg CreateRatingParams) (Rating, error) {
+	row := q.db.QueryRow(ctx, createRating,
+		arg.UserID,
+		arg.ReservationID,
+		arg.Description,
+		arg.Rating,
+	)
+	var i Rating
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ReservationID,
+		&i.Description,
+		&i.Rating,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
 const getAmenitiesByParkingID = `-- name: GetAmenitiesByParkingID :many
 SELECT DISTINCT a.id, a.name, a.description, a.price, a.created_at, a.updated_at
 FROM amenities a
@@ -203,82 +204,6 @@ func (q *Queries) GetAmenitiesByParkingID(ctx context.Context, parkingID pgtype.
 	return items, nil
 }
 
-const getNearbyParking = `-- name: GetNearbyParking :many
-SELECT
-    p.id, p.name, p.address, p.status, p.latitude, p.longitude, p.created_at, p.updated_at,
-    COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
-    COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
-    COALESCE((SELECT AVG(r.rating)::float FROM ratings r
-     JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
-     WHERE ps.parking_id = p.id), 0.0)::float as average_rating
-FROM parking p
-WHERE p.status = 'active'
-AND (3959 * acos(cos(radians($1::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(p.latitude)))) < $3::float
-ORDER BY (3959 * acos(cos(radians($1::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(p.latitude)))) ASC
-LIMIT $4::int
-`
-
-type GetNearbyParkingParams struct {
-	Lat    float64
-	Lng    float64
-	Radius float64
-	Lim    int32
-}
-
-type GetNearbyParkingRow struct {
-	ID                  pgtype.UUID
-	Name                string
-	Address             string
-	Status              string
-	Latitude            decimal.Decimal
-	Longitude           decimal.Decimal
-	CreatedAt           pgtype.Timestamptz
-	UpdatedAt           pgtype.Timestamptz
-	AvailableSpotsCount int64
-	PriceFrom           decimal.Decimal
-	AverageRating       float64
-}
-
-// Simple distance calculation (miles)
-func (q *Queries) GetNearbyParking(ctx context.Context, arg GetNearbyParkingParams) ([]GetNearbyParkingRow, error) {
-	rows, err := q.db.Query(ctx, getNearbyParking,
-		arg.Lat,
-		arg.Lng,
-		arg.Radius,
-		arg.Lim,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var items []GetNearbyParkingRow
-	for rows.Next() {
-		var i GetNearbyParkingRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.Name,
-			&i.Address,
-			&i.Status,
-			&i.Latitude,
-			&i.Longitude,
-			&i.CreatedAt,
-			&i.UpdatedAt,
-			&i.AvailableSpotsCount,
-			&i.PriceFrom,
-			&i.AverageRating,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const getParkingByID = `-- name: GetParkingByID :one
 SELECT
     p.id, p.name, p.address, p.status, p.latitude, p.longitude, p.created_at, p.updated_at,
@@ -286,8 +211,7 @@ SELECT
     COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
     COALESCE((SELECT AVG(r.rating)::float FROM ratings r
      JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
      WHERE ps.parking_id = p.id), 0.0)::float as average_rating
 FROM parking p
 WHERE p.id = $1 LIMIT 1
@@ -324,6 +248,81 @@ func (q *Queries) GetParkingByID(ctx context.Context, id pgtype.UUID) (GetParkin
 		&i.AverageRating,
 	)
 	return i, err
+}
+
+const getRatingByReservationIDAndUserID = `-- name: GetRatingByReservationIDAndUserID :one
+SELECT r.id, r.user_id, r.reservation_id, r.description, r.rating, r.created_at
+FROM ratings r
+WHERE r.reservation_id = $1
+AND r.user_id = $2
+LIMIT 1
+`
+
+type GetRatingByReservationIDAndUserIDParams struct {
+	ReservationID pgtype.UUID
+	UserID        pgtype.UUID
+}
+
+func (q *Queries) GetRatingByReservationIDAndUserID(ctx context.Context, arg GetRatingByReservationIDAndUserIDParams) (Rating, error) {
+	row := q.db.QueryRow(ctx, getRatingByReservationIDAndUserID, arg.ReservationID, arg.UserID)
+	var i Rating
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.ReservationID,
+		&i.Description,
+		&i.Rating,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getRatingsByParkingID = `-- name: GetRatingsByParkingID :many
+SELECT r.id, r.user_id, r.reservation_id, r.description, r.rating, r.created_at, u.name as user_name
+FROM ratings r
+JOIN users u ON r.user_id = u.id
+JOIN reservations res ON r.reservation_id = res.id
+JOIN parking_spots ps ON res.parking_spot_id = ps.id
+WHERE ps.parking_id = $1
+ORDER BY r.created_at DESC
+`
+
+type GetRatingsByParkingIDRow struct {
+	ID            pgtype.UUID
+	UserID        pgtype.UUID
+	ReservationID pgtype.UUID
+	Description   pgtype.Text
+	Rating        int32
+	CreatedAt     pgtype.Timestamptz
+	UserName      string
+}
+
+func (q *Queries) GetRatingsByParkingID(ctx context.Context, parkingID pgtype.UUID) ([]GetRatingsByParkingIDRow, error) {
+	rows, err := q.db.Query(ctx, getRatingsByParkingID, parkingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetRatingsByParkingIDRow
+	for rows.Next() {
+		var i GetRatingsByParkingIDRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ReservationID,
+			&i.Description,
+			&i.Rating,
+			&i.CreatedAt,
+			&i.UserName,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const getSpotsByParkingID = `-- name: GetSpotsByParkingID :many
@@ -368,30 +367,171 @@ func (q *Queries) GetSpotsByParkingID(ctx context.Context, arg GetSpotsByParking
 	return items, nil
 }
 
-const searchParking = `-- name: SearchParking :many
+const getTimetableByParkingID = `-- name: GetTimetableByParkingID :many
+SELECT t.id, t.parking_spot_id, t.week_day, t.open_time, t.close_time
+FROM timetables t
+JOIN parking_spots ps ON t.parking_spot_id = ps.id
+WHERE ps.parking_id = $1
+ORDER BY t.week_day
+`
+
+func (q *Queries) GetTimetableByParkingID(ctx context.Context, parkingID pgtype.UUID) ([]Timetable, error) {
+	rows, err := q.db.Query(ctx, getTimetableByParkingID, parkingID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Timetable
+	for rows.Next() {
+		var i Timetable
+		if err := rows.Scan(
+			&i.ID,
+			&i.ParkingSpotID,
+			&i.WeekDay,
+			&i.OpenTime,
+			&i.CloseTime,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParkingPins = `-- name: ListParkingPins :many
+SELECT id, name, latitude, longitude
+FROM parking
+WHERE status = 'open'
+AND ($1::text = '' OR name ILIKE '%' || $1::text || '%' OR address ILIKE '%' || $1::text || '%')
+ORDER BY name ASC
+LIMIT $3::int OFFSET $2::int
+`
+
+type ListParkingPinsParams struct {
+	Query string
+	Off   int32
+	Lim   int32
+}
+
+type ListParkingPinsRow struct {
+	ID        pgtype.UUID
+	Name      string
+	Latitude  decimal.Decimal
+	Longitude decimal.Decimal
+}
+
+func (q *Queries) ListParkingPins(ctx context.Context, arg ListParkingPinsParams) ([]ListParkingPinsRow, error) {
+	rows, err := q.db.Query(ctx, listParkingPins, arg.Query, arg.Off, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListParkingPinsRow
+	for rows.Next() {
+		var i ListParkingPinsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Latitude,
+			&i.Longitude,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParkingPinsNearby = `-- name: ListParkingPinsNearby :many
+SELECT id, name, latitude, longitude,
+    (6371 * acos(cos(radians($1::float)) * cos(radians(latitude)) * cos(radians(longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(latitude))))::float as distance_km
+FROM parking
+WHERE status = 'open'
+AND (6371 * acos(cos(radians($1::float)) * cos(radians(latitude)) * cos(radians(longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(latitude)))) < $3::float
+AND ($4::text = '' OR name ILIKE '%' || $4::text || '%' OR address ILIKE '%' || $4::text || '%')
+ORDER BY distance_km ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListParkingPinsNearbyParams struct {
+	Lat      float64
+	Lng      float64
+	RadiusKm float64
+	Query    string
+	Off      int32
+	Lim      int32
+}
+
+type ListParkingPinsNearbyRow struct {
+	ID         pgtype.UUID
+	Name       string
+	Latitude   decimal.Decimal
+	Longitude  decimal.Decimal
+	DistanceKm float64
+}
+
+func (q *Queries) ListParkingPinsNearby(ctx context.Context, arg ListParkingPinsNearbyParams) ([]ListParkingPinsNearbyRow, error) {
+	rows, err := q.db.Query(ctx, listParkingPinsNearby,
+		arg.Lat,
+		arg.Lng,
+		arg.RadiusKm,
+		arg.Query,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListParkingPinsNearbyRow
+	for rows.Next() {
+		var i ListParkingPinsNearbyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Latitude,
+			&i.Longitude,
+			&i.DistanceKm,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParkings = `-- name: ListParkings :many
 SELECT
     p.id, p.name, p.address, p.status, p.latitude, p.longitude, p.created_at, p.updated_at,
     COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
     COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
     COALESCE((SELECT AVG(r.rating)::float FROM ratings r
      JOIN reservations res ON r.reservation_id = res.id
-     JOIN reservation_details rd ON res.id = rd.reservation_id
-     JOIN parking_spots ps ON rd.parking_spot_id = ps.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
      WHERE ps.parking_id = p.id), 0.0)::float as average_rating
 FROM parking p
-WHERE p.status = 'active'
-AND (p.name ILIKE '%' || $1::text || '%' OR p.address ILIKE '%' || $1::text || '%')
+WHERE p.status = 'open'
+AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' OR p.address ILIKE '%' || $1::text || '%')
 ORDER BY p.name ASC
 LIMIT $3::int OFFSET $2::int
 `
 
-type SearchParkingParams struct {
+type ListParkingsParams struct {
 	Query string
 	Off   int32
 	Lim   int32
 }
 
-type SearchParkingRow struct {
+type ListParkingsRow struct {
 	ID                  pgtype.UUID
 	Name                string
 	Address             string
@@ -405,15 +545,15 @@ type SearchParkingRow struct {
 	AverageRating       float64
 }
 
-func (q *Queries) SearchParking(ctx context.Context, arg SearchParkingParams) ([]SearchParkingRow, error) {
-	rows, err := q.db.Query(ctx, searchParking, arg.Query, arg.Off, arg.Lim)
+func (q *Queries) ListParkings(ctx context.Context, arg ListParkingsParams) ([]ListParkingsRow, error) {
+	rows, err := q.db.Query(ctx, listParkings, arg.Query, arg.Off, arg.Lim)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []SearchParkingRow
+	var items []ListParkingsRow
 	for rows.Next() {
-		var i SearchParkingRow
+		var i ListParkingsRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Name,
@@ -426,6 +566,88 @@ func (q *Queries) SearchParking(ctx context.Context, arg SearchParkingParams) ([
 			&i.AvailableSpotsCount,
 			&i.PriceFrom,
 			&i.AverageRating,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listParkingsNearby = `-- name: ListParkingsNearby :many
+SELECT
+    p.id, p.name, p.address, p.status, p.latitude, p.longitude, p.created_at, p.updated_at,
+    COALESCE((SELECT COUNT(*) FROM parking_spots ps WHERE ps.parking_id = p.id AND ps.is_available = true), 0)::bigint as available_spots_count,
+    COALESCE((SELECT MIN(price_per_night) FROM parking_spots ps WHERE ps.parking_id = p.id), 0.0)::numeric as price_from,
+    COALESCE((SELECT AVG(r.rating)::float FROM ratings r
+     JOIN reservations res ON r.reservation_id = res.id
+     JOIN parking_spots ps ON res.parking_spot_id = ps.id
+     WHERE ps.parking_id = p.id), 0.0)::float as average_rating,
+    (6371 * acos(cos(radians($1::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(p.latitude))))::float as distance_km
+FROM parking p
+WHERE p.status = 'open'
+AND (6371 * acos(cos(radians($1::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(p.latitude)))) < $3::float
+AND ($4::text = '' OR p.name ILIKE '%' || $4::text || '%' OR p.address ILIKE '%' || $4::text || '%')
+ORDER BY distance_km ASC
+LIMIT $6::int OFFSET $5::int
+`
+
+type ListParkingsNearbyParams struct {
+	Lat      float64
+	Lng      float64
+	RadiusKm float64
+	Query    string
+	Off      int32
+	Lim      int32
+}
+
+type ListParkingsNearbyRow struct {
+	ID                  pgtype.UUID
+	Name                string
+	Address             string
+	Status              string
+	Latitude            decimal.Decimal
+	Longitude           decimal.Decimal
+	CreatedAt           pgtype.Timestamptz
+	UpdatedAt           pgtype.Timestamptz
+	AvailableSpotsCount int64
+	PriceFrom           decimal.Decimal
+	AverageRating       float64
+	DistanceKm          float64
+}
+
+func (q *Queries) ListParkingsNearby(ctx context.Context, arg ListParkingsNearbyParams) ([]ListParkingsNearbyRow, error) {
+	rows, err := q.db.Query(ctx, listParkingsNearby,
+		arg.Lat,
+		arg.Lng,
+		arg.RadiusKm,
+		arg.Query,
+		arg.Off,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListParkingsNearbyRow
+	for rows.Next() {
+		var i ListParkingsNearbyRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Address,
+			&i.Status,
+			&i.Latitude,
+			&i.Longitude,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.AvailableSpotsCount,
+			&i.PriceFrom,
+			&i.AverageRating,
+			&i.DistanceKm,
 		); err != nil {
 			return nil, err
 		}

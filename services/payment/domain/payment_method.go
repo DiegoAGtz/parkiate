@@ -9,8 +9,8 @@ import (
 type PaymentMethodType string
 
 const (
-	PaymentMethodTypeCard     PaymentMethodType = "card"
-	PaymentMethodTypeApplePay PaymentMethodType = "apple_pay"
+	PaymentMethodTypeCard      PaymentMethodType = "card"
+	PaymentMethodTypeApplePay  PaymentMethodType = "apple_pay"
 	PaymentMethodTypeGooglePay PaymentMethodType = "google_pay"
 )
 
@@ -21,6 +21,7 @@ type PaymentMethod struct {
 	Type          PaymentMethodType
 	ProviderToken string
 	LastFour      *string
+	Brand         *string
 	IsDefault     bool
 	CreatedAt     time.Time
 	UpdatedAt     time.Time

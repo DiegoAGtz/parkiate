@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 	"strconv"
 
@@ -11,119 +12,209 @@ import (
 )
 
 type ParkingHandler struct {
-	discoveryUC *application.DiscoveryUseCase
-	detailsUC   *application.DetailsUseCase
+	discoveryUC    *application.DiscoveryUseCase
+	detailsUC      *application.DetailsUseCase
+	timetableUC    *application.GetTimetableUseCase
+	listRatingsUC  *application.ListRatingsUseCase
+	getRatingUC    *application.GetRatingUseCase
+	createRatingUC *application.CreateRatingUseCase
 }
 
-func NewParkingHandler(discoveryUC *application.DiscoveryUseCase, detailsUC *application.DetailsUseCase) *ParkingHandler {
+func NewParkingHandler(
+	discoveryUC *application.DiscoveryUseCase,
+	detailsUC *application.DetailsUseCase,
+	timetableUC *application.GetTimetableUseCase,
+	listRatingsUC *application.ListRatingsUseCase,
+	getRatingUC *application.GetRatingUseCase,
+	createRatingUC *application.CreateRatingUseCase,
+) *ParkingHandler {
 	return &ParkingHandler{
-		discoveryUC: discoveryUC,
-		detailsUC:   detailsUC,
+		discoveryUC:    discoveryUC,
+		detailsUC:      detailsUC,
+		timetableUC:    timetableUC,
+		listRatingsUC:  listRatingsUC,
+		getRatingUC:    getRatingUC,
+		createRatingUC: createRatingUC,
 	}
 }
 
-func (h *ParkingHandler) Nearby(c *gin.Context) {
-	latStr := c.Query("lat")
-	lngStr := c.Query("lng")
-	radiusStr := c.DefaultQuery("radius_km", "5.0")
-	limitStr := c.DefaultQuery("limit", "20")
+const maxListLimit = 100
+const maxPinsLimit = 500
 
-	lat, _ := strconv.ParseFloat(latStr, 64)
-	lng, _ := strconv.ParseFloat(lngStr, 64)
-	radius, _ := strconv.ParseFloat(radiusStr, 64)
-	limit, _ := strconv.Atoi(limitStr)
-
-	if lat == 0 || lng == 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "lat and lng are required"})
-		return
+// List godoc
+// @Summary      Discover parkings
+// @Description  List parkings with optional text search and geo-filtering. When lat/lng are provided, results are sorted by distance.
+// @Tags         Parkings
+// @Produce      json
+// @Param        query     query    string  false "Text search"
+// @Param        lat       query    number  false "Latitude for nearby search"
+// @Param        lng       query    number  false "Longitude for nearby search"
+// @Param        radius_km query    number  false "Search radius in km (default 5)"
+// @Param        page      query    int     false "Page number (default 1)"
+// @Param        limit     query    int     false "Results per page (default 20, max 100)"
+// @Success      200  {array}   domain.Parking
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings [get]
+func (h *ParkingHandler) List(c *gin.Context) {
+	params := domain.ListParams{
+		Query: c.Query("query"),
+		Page:  1,
+		Limit: 20,
 	}
 
-	parkings, err := h.discoveryUC.FindNearby(c.Request.Context(), domain.FindNearbyParams{
-		Lat:      lat,
-		Lng:      lng,
-		RadiusKm: radius,
-		Limit:    limit,
-	})
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
+	if pageStr := c.Query("page"); pageStr != "" {
+		if v, err := strconv.Atoi(pageStr); err == nil && v > 0 {
+			params.Page = v
+		}
 	}
-
-	c.JSON(http.StatusOK, parkings)
-}
-
-func (h *ParkingHandler) Search(c *gin.Context) {
-	query := c.Query("query")
-	pageStr := c.DefaultQuery("page", "1")
-	limitStr := c.DefaultQuery("limit", "20")
-
-	page, _ := strconv.Atoi(pageStr)
-	limit, _ := strconv.Atoi(limitStr)
-
-	parkings, err := h.discoveryUC.Search(c.Request.Context(), domain.SearchParams{
-		Query: query,
-		Page:  page,
-		Limit: limit,
-	})
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	c.JSON(http.StatusOK, parkings)
-}
-
-func (h *ParkingHandler) Autocomplete(c *gin.Context) {
-	query := c.Query("query")
-	if query == "" {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "query is required"})
-		return
-	}
-
-	results, err := h.discoveryUC.Autocomplete(c.Request.Context(), query)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
-		return
-	}
-
-	// Map to spec format
-	type autocompleteResp struct {
-		ID          string `json:"id"`
-		Description string `json:"description"`
-	}
-	resp := make([]autocompleteResp, len(results))
-	for i, p := range results {
-		resp[i] = autocompleteResp{
-			ID:          p.ID.String(),
-			Description: p.Name,
+	if limitStr := c.Query("limit"); limitStr != "" {
+		if v, err := strconv.Atoi(limitStr); err == nil && v > 0 && v <= maxListLimit {
+			params.Limit = v
 		}
 	}
 
-	c.JSON(http.StatusOK, resp)
+	latStr := c.Query("lat")
+	lngStr := c.Query("lng")
+	if latStr != "" && lngStr != "" {
+		lat, latErr := strconv.ParseFloat(latStr, 64)
+		lng, lngErr := strconv.ParseFloat(lngStr, 64)
+		if latErr != nil || lngErr != nil {
+			c.JSON(http.StatusBadRequest, errResp("invalid_params", "lat and lng must be valid numbers"))
+			return
+		}
+		params.Lat = &lat
+		params.Lng = &lng
+
+		if radiusStr := c.Query("radius_km"); radiusStr != "" {
+			if v, err := strconv.ParseFloat(radiusStr, 64); err == nil && v > 0 {
+				params.RadiusKm = v
+			}
+		}
+		if params.RadiusKm <= 0 {
+			params.RadiusKm = 5.0
+		}
+	}
+
+	parkings, err := h.discoveryUC.List(c.Request.Context(), params)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, parkings)
 }
 
-func (h *ParkingHandler) GetByID(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
+// Pins godoc
+// @Summary      Get parking map pins
+// @Description  Lightweight endpoint returning only coordinates and names for map rendering.
+// @Tags         Parkings
+// @Produce      json
+// @Param        query     query    string  false "Text search"
+// @Param        lat       query    number  false "Latitude for nearby search"
+// @Param        lng       query    number  false "Longitude for nearby search"
+// @Param        radius_km query    number  false "Search radius in km (default 5)"
+// @Param        page      query    int     false "Page number (default 1)"
+// @Param        limit     query    int     false "Results per page (default 200, max 500)"
+// @Success      200  {array}   domain.ParkingPin
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/pins [get]
+func (h *ParkingHandler) Pins(c *gin.Context) {
+	params := domain.ListParams{
+		Query: c.Query("query"),
+		Page:  1,
+		Limit: 200,
+	}
+
+	if pageStr := c.Query("page"); pageStr != "" {
+		if v, err := strconv.Atoi(pageStr); err == nil && v > 0 {
+			params.Page = v
+		}
+	}
+	if limitStr := c.Query("limit"); limitStr != "" {
+		if v, err := strconv.Atoi(limitStr); err == nil && v > 0 && v <= maxPinsLimit {
+			params.Limit = v
+		}
+	}
+
+	latStr := c.Query("lat")
+	lngStr := c.Query("lng")
+	if latStr != "" && lngStr != "" {
+		lat, latErr := strconv.ParseFloat(latStr, 64)
+		lng, lngErr := strconv.ParseFloat(lngStr, 64)
+		if latErr != nil || lngErr != nil {
+			c.JSON(http.StatusBadRequest, errResp("invalid_params", "lat and lng must be valid numbers"))
+			return
+		}
+		params.Lat = &lat
+		params.Lng = &lng
+
+		if radiusStr := c.Query("radius_km"); radiusStr != "" {
+			if v, err := strconv.ParseFloat(radiusStr, 64); err == nil && v > 0 {
+				params.RadiusKm = v
+			}
+		}
+		if params.RadiusKm <= 0 {
+			params.RadiusKm = 5.0
+		}
+	}
+
+	pins, err := h.discoveryUC.ListPins(c.Request.Context(), params)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id format"})
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, pins)
+}
+
+// GetByID godoc
+// @Summary      Get parking details
+// @Tags         Parkings
+// @Produce      json
+// @Param        parkingId path     string true "Parking UUID"
+// @Success      200  {object}  domain.Parking
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/{parkingId} [get]
+func (h *ParkingHandler) GetByID(c *gin.Context) {
+	id, err := parseParkingID(c)
+	if err != nil {
 		return
 	}
 
 	parking, err := h.detailsUC.GetParkingDetails(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "parking not found"})
+		if errors.Is(err, domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, errResp("not_found", "parking not found"))
+			return
+		}
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
 	c.JSON(http.StatusOK, parking)
 }
 
+// GetSpots godoc
+// @Summary      List parking spots
+// @Tags         Parkings
+// @Produce      json
+// @Param        parkingId    path     string  true  "Parking UUID"
+// @Param        is_available query    bool    false "Filter by availability (default true)"
+// @Param        size         query    string  false "Filter by size (compact, standard, oversized)"
+// @Success      200  {array}   domain.ParkingSpot
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/{parkingId}/spots [get]
 func (h *ParkingHandler) GetSpots(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
+	id, err := parseParkingID(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id format"})
 		return
 	}
 
@@ -133,26 +224,187 @@ func (h *ParkingHandler) GetSpots(c *gin.Context) {
 
 	spots, err := h.detailsUC.GetParkingSpots(c.Request.Context(), id, isAvailable, size)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
 	c.JSON(http.StatusOK, spots)
 }
 
+// GetAmenities godoc
+// @Summary      List parking amenities
+// @Tags         Parkings
+// @Produce      json
+// @Param        parkingId path     string true "Parking UUID"
+// @Success      200  {array}   domain.Amenity
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/{parkingId}/amenities [get]
 func (h *ParkingHandler) GetAmenities(c *gin.Context) {
-	idStr := c.Param("id")
-	id, err := uuid.Parse(idStr)
+	id, err := parseParkingID(c)
 	if err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid id format"})
 		return
 	}
 
 	amenities, err := h.detailsUC.GetParkingAmenities(c.Request.Context(), id)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
 	c.JSON(http.StatusOK, amenities)
+}
+
+// GetTimetable godoc
+// @Summary      Get parking operating hours
+// @Tags         Parkings
+// @Produce      json
+// @Param        parkingId path     string true "Parking UUID"
+// @Success      200  {array}   domain.TimetableEntry
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/{parkingId}/timetable [get]
+func (h *ParkingHandler) GetTimetable(c *gin.Context) {
+	id, err := parseParkingID(c)
+	if err != nil {
+		return
+	}
+
+	entries, err := h.timetableUC.Execute(c.Request.Context(), id)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, entries)
+}
+
+// ListRatings godoc
+// @Summary      List parking ratings
+// @Tags         Parkings
+// @Produce      json
+// @Param        parkingId path     string true "Parking UUID"
+// @Success      200  {array}   domain.Rating
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /parkings/{parkingId}/ratings [get]
+func (h *ParkingHandler) ListRatings(c *gin.Context) {
+	id, err := parseParkingID(c)
+	if err != nil {
+		return
+	}
+
+	ratings, err := h.listRatingsUC.Execute(c.Request.Context(), id)
+	if err != nil {
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, ratings)
+}
+
+// GetRating godoc
+// @Summary      Get driver's rating for a reservation
+// @Tags         Reservations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        reservationId path     string true "Reservation UUID"
+// @Success      200  {object}  domain.Rating
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/{reservationId}/rating [get]
+func (h *ParkingHandler) GetRating(c *gin.Context) {
+	userID := mustUserID(c)
+
+	idStr := c.Param("reservationId")
+	reservationID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid reservation id"))
+		return
+	}
+
+	rating, err := h.getRatingUC.Execute(c.Request.Context(), reservationID, userID)
+	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, errResp("not_found", "rating not found"))
+			return
+		}
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, rating)
+}
+
+// CreateRating godoc
+// @Summary      Submit a rating for a reservation
+// @Tags         Reservations
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        reservationId path     string                      true "Reservation UUID"
+// @Param        body          body     application.CreateRatingInput true "Rating data"
+// @Success      201  {object}  domain.Rating
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      403  {object}  api.ErrorResponse
+// @Failure      409  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/{reservationId}/rating [post]
+func (h *ParkingHandler) CreateRating(c *gin.Context) {
+	userID := mustUserID(c)
+
+	idStr := c.Param("reservationId")
+	reservationID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid reservation id"))
+		return
+	}
+
+	var input application.CreateRatingInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_input", err.Error()))
+		return
+	}
+
+	rating, err := h.createRatingUC.Execute(c.Request.Context(), reservationID, userID, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, application.ErrReservationNotOwned):
+			c.JSON(http.StatusForbidden, errResp("forbidden", "reservation does not belong to this driver"))
+		case errors.Is(err, application.ErrRatingAlreadySubmitted):
+			c.JSON(http.StatusConflict, errResp("already_submitted", err.Error()))
+		case errors.Is(err, application.ErrRatingInvalidRange):
+			c.JSON(http.StatusBadRequest, errResp("invalid_rating", err.Error()))
+		default:
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		}
+		return
+	}
+
+	c.JSON(http.StatusCreated, rating)
+}
+
+func parseParkingID(c *gin.Context) (uuid.UUID, error) {
+	idStr := c.Param("parkingId")
+	id, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid parking id"))
+		return uuid.Nil, err
+	}
+	return id, nil
+}
+
+func mustUserID(c *gin.Context) uuid.UUID {
+	return c.MustGet("user_id").(uuid.UUID)
+}
+
+func errResp(code, message string) gin.H {
+	return gin.H{"error": gin.H{"code": code, "message": message}}
 }

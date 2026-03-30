@@ -15,7 +15,7 @@ services:
     ports:
       - "${DB_PORT:-5432}:5432"
     volumes:
-      - ./postgres_data:/var/lib/postgres/data
+      - ./postgres_data:/var/lib/postgresql/18/docker
 
   app:
     container_name: ${APP_NAME:-parkiate_app}

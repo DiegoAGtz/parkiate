@@ -6,6 +6,16 @@ linters:
     - govet
     - staticcheck
     - unused
+  rules:
+    - path: postgres_data
+
+formatters:
+  enable:
+    - gofmt
+
+issues:
+  exclude-dirs:
+    - postgres_data
 
 run:
   timeout: 5m

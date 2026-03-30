@@ -2,29 +2,37 @@ package domain
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 )
 
+// ErrNotFound is returned when a requested resource does not exist.
+var ErrNotFound = errors.New("not found")
+
 type ParkingRepository interface {
-	FindNearby(ctx context.Context, params FindNearbyParams) ([]*Parking, error)
-	Search(ctx context.Context, params SearchParams) ([]*Parking, error)
-	Autocomplete(ctx context.Context, query string) ([]*Parking, error)
+	List(ctx context.Context, params ListParams) ([]*Parking, error)
+	ListPins(ctx context.Context, params ListParams) ([]*ParkingPin, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*Parking, error)
 	FindSpotByID(ctx context.Context, id uuid.UUID) (*ParkingSpot, error)
 	FindSpotsByParkingID(ctx context.Context, parkingID uuid.UUID, availableOnly bool, size string) ([]*ParkingSpot, error)
 	FindAmenitiesByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*Amenity, error)
+	FindTimetableByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*TimetableEntry, error)
+	FindRatingsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*Rating, error)
+	FindRatingByReservationAndUser(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID) (*Rating, error)
+	CreateRating(ctx context.Context, rating *Rating) error
 }
 
-type FindNearbyParams struct {
-	Lat      float64
-	Lng      float64
+// ReservationVerifier verifies reservation ownership for authorization checks
+type ReservationVerifier interface {
+	VerifyOwnership(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID) error
+}
+
+type ListParams struct {
+	Lat      *float64
+	Lng      *float64
 	RadiusKm float64
+	Query    string
+	Page     int
 	Limit    int
-}
-
-type SearchParams struct {
-	Query string
-	Limit int
-	Page  int
 }

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/diegoagtz/parking/services/identity/domain"
 	"github.com/google/uuid"
@@ -18,5 +19,9 @@ func NewGetMeUseCase(driverRepo domain.DriverRepository) *GetMeUseCase {
 }
 
 func (uc *GetMeUseCase) Execute(ctx context.Context, userID uuid.UUID) (*domain.Driver, error) {
-	return uc.driverRepo.FindByUserID(ctx, userID)
+	driver, err := uc.driverRepo.FindByUserID(ctx, userID)
+	if err != nil {
+		return nil, fmt.Errorf("get driver profile: %w", err)
+	}
+	return driver, nil
 }

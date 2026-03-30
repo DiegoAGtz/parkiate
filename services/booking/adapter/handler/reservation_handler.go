@@ -1,75 +1,253 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
 
 	"github.com/diegoagtz/parking/services/booking/application"
-	"github.com/diegoagtz/parking/services/booking/domain"
+	booking_domain "github.com/diegoagtz/parking/services/booking/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 )
 
 type ReservationHandler struct {
-	createUC *application.CreateReservationUseCase
-	repo     domain.ReservationRepository
+	createUC       *application.CreateReservationUseCase
+	listUC         *application.ListReservationsUseCase
+	getConfirmedUC *application.GetConfirmedReservationUseCase
+	extendUC       *application.ExtendReservationUseCase
+	endUC          *application.EndReservationUseCase
+	cancelUC       *application.CancelReservationUseCase
 }
 
-func NewReservationHandler(createUC *application.CreateReservationUseCase, repo domain.ReservationRepository) *ReservationHandler {
+func NewReservationHandler(
+	createUC *application.CreateReservationUseCase,
+	listUC *application.ListReservationsUseCase,
+	getConfirmedUC *application.GetConfirmedReservationUseCase,
+	extendUC *application.ExtendReservationUseCase,
+	endUC *application.EndReservationUseCase,
+	cancelUC *application.CancelReservationUseCase,
+) *ReservationHandler {
 	return &ReservationHandler{
-		createUC: createUC,
-		repo:     repo,
+		createUC:       createUC,
+		listUC:         listUC,
+		getConfirmedUC: getConfirmedUC,
+		extendUC:       extendUC,
+		endUC:          endUC,
+		cancelUC:       cancelUC,
 	}
 }
 
+// Create godoc
+// @Summary      Create a reservation
+// @Tags         Reservations
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        body body      application.CreateReservationInput true "Reservation data"
+// @Success      201  {object}  booking_domain.Reservation
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations [post]
 func (h *ReservationHandler) Create(c *gin.Context) {
-	userIDVal, _ := c.Get("user_id")
-	userID := userIDVal.(uuid.UUID)
+	userID := mustUserID(c)
 
 	var input application.CreateReservationInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid input: " + err.Error()})
+		c.JSON(http.StatusBadRequest, errResp("invalid_input", err.Error()))
 		return
 	}
 
-	// In a real scenario, we'd need to find the driver_id from user_id.
-	// For now, let's assume we have a service to get driver profile.
-	// We'll use a placeholder or add a step.
-	// Let's assume input.DriverID is already set or we fetch it.
-	// Since we are in a modular monolith, we can inject a DriverRepository too.
-	// But let's keep it simple for now and use the userID as driverID if they match (for now).
-	// Actually, the spec says "driver_id", but we have "user_id" from token.
-	// Let's use a small helper or just assume they are the same for this phase's simplicity
-	// OR better: the handler should fetch the driver.
-
-	// For now, let's just use a hardcoded driverID or fetch it if we had the repo here.
-	// I'll add the DriverRepository to the handler for this.
-
-	// Wait, I'll just use the userID for now, assuming 1:1 mapping in this context.
 	input.DriverID = userID
 
 	res, err := h.createUC.Execute(c.Request.Context(), input)
 	if err != nil {
-		if err == application.ErrSpotNotAvailable || err == application.ErrInvalidDates {
-			c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-			return
+		switch {
+		case errors.Is(err, application.ErrSpotNotAvailable), errors.Is(err, application.ErrInvalidDates):
+			c.JSON(http.StatusBadRequest, errResp("bad_request", err.Error()))
+		default:
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusCreated, res)
 }
 
+// List godoc
+// @Summary      List driver's reservations
+// @Tags         Reservations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        status query    string false "Filter by status (pending, confirmed, completed, cancelled)"
+// @Success      200  {array}   booking_domain.Reservation
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations [get]
 func (h *ReservationHandler) List(c *gin.Context) {
-	userIDVal, _ := c.Get("user_id")
-	userID := userIDVal.(uuid.UUID)
+	userID := mustUserID(c)
 	status := c.Query("status")
 
-	reservations, err := h.repo.FindByDriverID(c.Request.Context(), userID, status)
+	reservations, err := h.listUC.Execute(c.Request.Context(), userID, status)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
 	c.JSON(http.StatusOK, reservations)
+}
+
+// GetConfirmed godoc
+// @Summary      Get active confirmed reservation
+// @Tags         Reservations
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  booking_domain.Reservation
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/confirmed [get]
+func (h *ReservationHandler) GetConfirmed(c *gin.Context) {
+	userID := mustUserID(c)
+
+	reservation, err := h.getConfirmedUC.Execute(c.Request.Context(), userID)
+	if err != nil {
+		if errors.Is(err, booking_domain.ErrNotFound) {
+			c.JSON(http.StatusNotFound, errResp("not_found", "no confirmed reservation found"))
+			return
+		}
+		_ = c.Error(err)
+		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		return
+	}
+
+	c.JSON(http.StatusOK, reservation)
+}
+
+// Extend godoc
+// @Summary      Extend a reservation's checkout time
+// @Tags         Reservations
+// @Accept       json
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id   path     string                          true "Reservation UUID"
+// @Param        body body     application.ExtendReservationInput true "New checkout time"
+// @Success      200  {object}  booking_domain.Reservation
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/{id}/extend [patch]
+func (h *ReservationHandler) Extend(c *gin.Context) {
+	userID := mustUserID(c)
+
+	idStr := c.Param("id")
+	reservationID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid reservation id"))
+		return
+	}
+
+	var input application.ExtendReservationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_input", err.Error()))
+		return
+	}
+
+	reservation, err := h.extendUC.Execute(c.Request.Context(), reservationID, userID, input)
+	if err != nil {
+		switch {
+		case errors.Is(err, booking_domain.ErrNotFound):
+			c.JSON(http.StatusNotFound, errResp("not_found", "reservation not found"))
+		case errors.Is(err, application.ErrReservationNotExtendable), errors.Is(err, application.ErrInvalidExtendDate):
+			c.JSON(http.StatusBadRequest, errResp("bad_request", err.Error()))
+		default:
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, reservation)
+}
+
+// End godoc
+// @Summary      End a reservation early
+// @Tags         Reservations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path     string true "Reservation UUID"
+// @Success      200  {object}  application.EndReservationOutput
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/{id}/end [patch]
+func (h *ReservationHandler) End(c *gin.Context) {
+	userID := mustUserID(c)
+
+	idStr := c.Param("id")
+	reservationID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid reservation id"))
+		return
+	}
+
+	output, err := h.endUC.Execute(c.Request.Context(), reservationID, userID)
+	if err != nil {
+		switch {
+		case errors.Is(err, booking_domain.ErrNotFound):
+			c.JSON(http.StatusNotFound, errResp("not_found", "reservation not found"))
+		case errors.Is(err, application.ErrReservationNotConfirmed):
+			c.JSON(http.StatusBadRequest, errResp("bad_request", err.Error()))
+		default:
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		}
+		return
+	}
+
+	c.JSON(http.StatusOK, output)
+}
+
+// Cancel godoc
+// @Summary      Cancel a reservation
+// @Tags         Reservations
+// @Produce      json
+// @Security     BearerAuth
+// @Param        id path     string true "Reservation UUID"
+// @Success      204  "No Content"
+// @Failure      400  {object}  api.ErrorResponse
+// @Failure      404  {object}  api.ErrorResponse
+// @Failure      500  {object}  api.ErrorResponse
+// @Router       /reservations/{id} [delete]
+func (h *ReservationHandler) Cancel(c *gin.Context) {
+	userID := mustUserID(c)
+
+	idStr := c.Param("id")
+	reservationID, err := uuid.Parse(idStr)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, errResp("invalid_id", "invalid reservation id"))
+		return
+	}
+
+	if err := h.cancelUC.Execute(c.Request.Context(), reservationID, userID); err != nil {
+		switch {
+		case errors.Is(err, booking_domain.ErrNotFound):
+			c.JSON(http.StatusNotFound, errResp("not_found", "reservation not found"))
+		case errors.Is(err, application.ErrReservationNotCancellable):
+			c.JSON(http.StatusBadRequest, errResp("bad_request", err.Error()))
+		default:
+			_ = c.Error(err)
+			c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
+		}
+		return
+	}
+
+	c.JSON(http.StatusNoContent, nil)
+}
+
+func mustUserID(c *gin.Context) uuid.UUID {
+	return c.MustGet("user_id").(uuid.UUID)
+}
+
+func errResp(code, message string) gin.H {
+	return gin.H{"error": gin.H{"code": code, "message": message}}
 }

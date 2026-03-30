@@ -2,10 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/diegoagtz/parking/services/identity/domain"
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
+	"github.com/diegoagtz/parking/shared/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -36,12 +39,7 @@ func (r *PostgresUserRepository) FindByEmail(ctx context.Context, email string) 
 }
 
 func (r *PostgresUserRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {
-	pgID := pgtype.UUID{}
-	if err := pgID.Scan(id.String()); err != nil {
-		return nil, err
-	}
-
-	user, err := r.queries.GetUserByID(ctx, pgID)
+	user, err := r.queries.GetUserByID(ctx, types.UUIDToPg(id))
 	if err != nil {
 		return nil, err
 	}
@@ -50,10 +48,8 @@ func (r *PostgresUserRepository) FindByID(ctx context.Context, id uuid.UUID) (*d
 }
 
 func toDomainUser(u db.User) *domain.User {
-	uid, _ := uuid.FromBytes(u.ID.Bytes[:])
-
 	return &domain.User{
-		ID:           uid,
+		ID:           types.PgToUUID(u.ID),
 		Name:         u.Name,
 		Email:        u.Email,
 		PasswordHash: u.PasswordHash,
@@ -71,18 +67,13 @@ func NewPostgresDriverRepository(queries *db.Queries) *PostgresDriverRepository 
 }
 
 func (r *PostgresDriverRepository) Create(ctx context.Context, d *domain.Driver) error {
-	userID := pgtype.UUID{}
-	if err := userID.Scan(d.UserID.String()); err != nil {
-		return err
-	}
-
 	phone := pgtype.Text{String: "", Valid: false}
 	if d.Phone != nil {
 		phone = pgtype.Text{String: *d.Phone, Valid: true}
 	}
 
 	_, err := r.queries.CreateDriver(ctx, db.CreateDriverParams{
-		UserID:               userID,
+		UserID:               types.UUIDToPg(d.UserID),
 		Name:                 d.Name,
 		Email:                d.Email,
 		Phone:                phone,
@@ -92,13 +83,11 @@ func (r *PostgresDriverRepository) Create(ctx context.Context, d *domain.Driver)
 }
 
 func (r *PostgresDriverRepository) FindByUserID(ctx context.Context, userID uuid.UUID) (*domain.Driver, error) {
-	pgUserID := pgtype.UUID{}
-	if err := pgUserID.Scan(userID.String()); err != nil {
-		return nil, err
-	}
-
-	driver, err := r.queries.GetDriverByUserID(ctx, pgUserID)
+	driver, err := r.queries.GetDriverByUserID(ctx, types.UUIDToPg(userID))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 
@@ -106,12 +95,7 @@ func (r *PostgresDriverRepository) FindByUserID(ctx context.Context, userID uuid
 }
 
 func (r *PostgresDriverRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Driver, error) {
-	pgID := pgtype.UUID{}
-	if err := pgID.Scan(id.String()); err != nil {
-		return nil, err
-	}
-
-	driver, err := r.queries.GetDriverByID(ctx, pgID)
+	driver, err := r.queries.GetDriverByID(ctx, types.UUIDToPg(id))
 	if err != nil {
 		return nil, err
 	}
@@ -120,13 +104,33 @@ func (r *PostgresDriverRepository) FindByID(ctx context.Context, id uuid.UUID) (
 }
 
 func (r *PostgresDriverRepository) UpdatePreferences(ctx context.Context, driverID uuid.UUID, notificationsEnabled bool) error {
-	pgID := pgtype.UUID{}
-	_ = pgID.Scan(driverID.String())
-
 	return r.queries.UpdateDriverPreferences(ctx, db.UpdateDriverPreferencesParams{
-		ID:                   pgID,
+		ID:                   types.UUIDToPg(driverID),
 		NotificationsEnabled: notificationsEnabled,
 	})
+}
+
+func (r *PostgresDriverRepository) UpdateProfile(ctx context.Context, driverID uuid.UUID, name *string, phone *string) (*domain.Driver, error) {
+	pgName := pgtype.Text{Valid: false}
+	if name != nil {
+		pgName = pgtype.Text{String: *name, Valid: true}
+	}
+
+	pgPhone := pgtype.Text{Valid: false}
+	if phone != nil {
+		pgPhone = pgtype.Text{String: *phone, Valid: true}
+	}
+
+	driver, err := r.queries.UpdateDriverProfile(ctx, db.UpdateDriverProfileParams{
+		ID:    types.UUIDToPg(driverID),
+		Name:  pgName,
+		Phone: pgPhone,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	return toDomainDriver(driver), nil
 }
 
 type PostgresPlateRepository struct {
@@ -138,11 +142,8 @@ func NewPostgresPlateRepository(queries *db.Queries) *PostgresPlateRepository {
 }
 
 func (r *PostgresPlateRepository) Create(ctx context.Context, p *domain.Plate) error {
-	driverID := pgtype.UUID{}
-	_ = driverID.Scan(p.DriverID.String())
-
 	_, err := r.queries.CreateDriverPlate(ctx, db.CreateDriverPlateParams{
-		DriverID:    driverID,
+		DriverID:    types.UUIDToPg(p.DriverID),
 		PlateNumber: p.PlateNumber,
 		IsDefault:   p.IsDefault,
 	})
@@ -150,21 +151,16 @@ func (r *PostgresPlateRepository) Create(ctx context.Context, p *domain.Plate) e
 }
 
 func (r *PostgresPlateRepository) FindByDriverID(ctx context.Context, driverID uuid.UUID) ([]*domain.Plate, error) {
-	pgDriverID := pgtype.UUID{}
-	_ = pgDriverID.Scan(driverID.String())
-
-	rows, err := r.queries.GetDriverPlates(ctx, pgDriverID)
+	rows, err := r.queries.GetDriverPlates(ctx, types.UUIDToPg(driverID))
 	if err != nil {
 		return nil, err
 	}
 
 	result := make([]*domain.Plate, len(rows))
 	for i, row := range rows {
-		uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-		dID, _ := uuid.FromBytes(row.DriverID.Bytes[:])
 		result[i] = &domain.Plate{
-			ID:          uid,
-			DriverID:    dID,
+			ID:          types.PgToUUID(row.ID),
+			DriverID:    types.PgToUUID(row.DriverID),
 			PlateNumber: row.PlateNumber,
 			IsDefault:   row.IsDefault,
 		}
@@ -173,19 +169,13 @@ func (r *PostgresPlateRepository) FindByDriverID(ctx context.Context, driverID u
 }
 
 func (r *PostgresPlateRepository) Delete(ctx context.Context, driverID uuid.UUID, plateNumber string) error {
-	pgDriverID := pgtype.UUID{}
-	_ = pgDriverID.Scan(driverID.String())
-
 	return r.queries.DeleteDriverPlate(ctx, db.DeleteDriverPlateParams{
-		DriverID:    pgDriverID,
+		DriverID:    types.UUIDToPg(driverID),
 		PlateNumber: plateNumber,
 	})
 }
 
 func toDomainDriver(d db.Driver) *domain.Driver {
-	uid, _ := uuid.FromBytes(d.ID.Bytes[:])
-	userID, _ := uuid.FromBytes(d.UserID.Bytes[:])
-
 	var phone *string
 	if d.Phone.Valid {
 		p := d.Phone.String
@@ -193,8 +183,8 @@ func toDomainDriver(d db.Driver) *domain.Driver {
 	}
 
 	return &domain.Driver{
-		ID:                   uid,
-		UserID:               userID,
+		ID:                   types.PgToUUID(d.ID),
+		UserID:               types.PgToUUID(d.UserID),
 		Name:                 d.Name,
 		Email:                d.Email,
 		Phone:                phone,

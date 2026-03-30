@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/diegoagtz/parking/services/parking/domain"
 	"github.com/google/uuid"
@@ -16,13 +17,25 @@ func NewDetailsUseCase(repo domain.ParkingRepository) *DetailsUseCase {
 }
 
 func (uc *DetailsUseCase) GetParkingDetails(ctx context.Context, id uuid.UUID) (*domain.Parking, error) {
-	return uc.repo.FindByID(ctx, id)
+	parking, err := uc.repo.FindByID(ctx, id)
+	if err != nil {
+		return nil, fmt.Errorf("get parking details: %w", err)
+	}
+	return parking, nil
 }
 
 func (uc *DetailsUseCase) GetParkingSpots(ctx context.Context, parkingID uuid.UUID, availableOnly bool, size string) ([]*domain.ParkingSpot, error) {
-	return uc.repo.FindSpotsByParkingID(ctx, parkingID, availableOnly, size)
+	spots, err := uc.repo.FindSpotsByParkingID(ctx, parkingID, availableOnly, size)
+	if err != nil {
+		return nil, fmt.Errorf("get parking spots: %w", err)
+	}
+	return spots, nil
 }
 
 func (uc *DetailsUseCase) GetParkingAmenities(ctx context.Context, parkingID uuid.UUID) ([]*domain.Amenity, error) {
-	return uc.repo.FindAmenitiesByParkingID(ctx, parkingID)
+	amenities, err := uc.repo.FindAmenitiesByParkingID(ctx, parkingID)
+	if err != nil {
+		return nil, fmt.Errorf("get parking amenities: %w", err)
+	}
+	return amenities, nil
 }

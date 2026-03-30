@@ -20,9 +20,3 @@ type PlateRepository interface {
 	FindByDriverID(ctx context.Context, driverID uuid.UUID) ([]*Plate, error)
 	Delete(ctx context.Context, driverID uuid.UUID, plateNumber string) error
 }
-
-// Update DriverRepository to include preferences
-type DriverRepositoryWithPreferences interface {
-	DriverRepository
-	UpdatePreferences(ctx context.Context, driverID uuid.UUID, notificationsEnabled bool) error
-}

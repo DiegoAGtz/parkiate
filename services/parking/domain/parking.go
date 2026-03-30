@@ -10,10 +10,18 @@ import (
 type ParkingStatus string
 
 const (
-	ParkingStatusActive           ParkingStatus = "active"
-	ParkingStatusInactive         ParkingStatus = "inactive"
-	ParkingStatusUnderMaintenance ParkingStatus = "under_maintenance"
+	ParkingStatusOpen   ParkingStatus = "open"
+	ParkingStatusClosed ParkingStatus = "closed"
 )
+
+// ParkingPin is a lightweight struct for map marker data
+type ParkingPin struct {
+	ID       uuid.UUID
+	Name     string
+	Lat      float64
+	Lng      float64
+	Distance *float64 // km, only set when queried by location
+}
 
 // Parking represents a physical facility
 type Parking struct {
@@ -29,4 +37,5 @@ type Parking struct {
 	AvailableSpotsCount int
 	PriceFrom           types.Money
 	Rating              float64
+	Distance            *float64 // km, only set when queried by location
 }

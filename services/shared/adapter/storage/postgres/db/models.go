@@ -6,7 +6,7 @@ package db
 
 import (
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
+	decimal "github.com/shopspring/decimal"
 )
 
 type Amenity struct {
@@ -72,6 +72,19 @@ type ParkingSpotDetail struct {
 	Status        string
 }
 
+type Payment struct {
+	ID              pgtype.UUID
+	ReservationID   pgtype.UUID
+	DriverID        pgtype.UUID
+	Amount          decimal.Decimal
+	Currency        string
+	Status          string
+	Method          string
+	PaymentMethodID pgtype.UUID
+	WalletToken     pgtype.Text
+	CreatedAt       pgtype.Timestamptz
+}
+
 type PaymentMethod struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
@@ -81,6 +94,7 @@ type PaymentMethod struct {
 	IsDefault     bool
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
+	Brand         pgtype.Text
 }
 
 type Rating struct {
@@ -93,26 +107,22 @@ type Rating struct {
 }
 
 type Reservation struct {
-	ID         pgtype.UUID
-	DriverID   pgtype.UUID
-	PlateID    pgtype.UUID
-	Status     string
-	TotalPrice decimal.Decimal
-	CheckIn    pgtype.Timestamptz
-	CheckOut   pgtype.Timestamptz
-	CreatedAt  pgtype.Timestamptz
-	UpdatedAt  pgtype.Timestamptz
+	ID            pgtype.UUID
+	DriverID      pgtype.UUID
+	PlateID       pgtype.UUID
+	Status        string
+	TotalPrice    decimal.Decimal
+	CheckIn       pgtype.Timestamptz
+	CheckOut      pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	ParkingSpotID pgtype.UUID
 }
 
 type ReservationAmenityDetail struct {
 	ReservationID pgtype.UUID
 	AmenityID     pgtype.UUID
 	Price         decimal.Decimal
-}
-
-type ReservationDetail struct {
-	ReservationID pgtype.UUID
-	ParkingSpotID pgtype.UUID
 }
 
 type Role struct {

@@ -15,9 +15,9 @@ type Config struct {
 	DBHost     string `env:"DB_HOST" envDefault:"localhost"`
 	DBPort     int    `env:"DB_PORT" envDefault:"5432"`
 	DBUser     string `env:"DB_USER" envDefault:"parkiate"`
-	DBPassword string `env:"DB_PASSWORD" envDefault:"parkiate_secret"`
+	DBPassword string `env:"DB_PASSWORD"`
 	DBName     string `env:"DB_NAME" envDefault:"parkiate_db"`
-	JWTSecret  string `env:"JWT_SECRET" envDefault:"super_secret_key_change_me"`
+	JWTSecret  string `env:"JWT_SECRET"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -28,6 +28,13 @@ func LoadConfig() (*Config, error) {
 	cfg := &Config{}
 	if err := env.Parse(cfg); err != nil {
 		return nil, fmt.Errorf("failed to parse environment variables: %w", err)
+	}
+
+	if cfg.DBPassword == "" {
+		return nil, fmt.Errorf("DB_PASSWORD environment variable is required")
+	}
+	if cfg.JWTSecret == "" {
+		return nil, fmt.Errorf("JWT_SECRET environment variable is required")
 	}
 
 	return cfg, nil

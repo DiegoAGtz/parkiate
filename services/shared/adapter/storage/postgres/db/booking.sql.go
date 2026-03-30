@@ -9,14 +9,13 @@ import (
 	"context"
 
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/shopspring/decimal"
+	decimal "github.com/shopspring/decimal"
 )
 
 const checkOverlap = `-- name: CheckOverlap :one
 SELECT EXISTS (
     SELECT 1 FROM reservations r
-    JOIN reservation_details rd ON r.id = rd.reservation_id
-    WHERE rd.parking_spot_id = $1
+    WHERE r.parking_spot_id = $1
     AND r.status IN ('confirmed', 'pending')
     AND r.check_in < $3
     AND r.check_out > $2
@@ -38,24 +37,26 @@ func (q *Queries) CheckOverlap(ctx context.Context, arg CheckOverlapParams) (boo
 
 const createReservation = `-- name: CreateReservation :one
 INSERT INTO reservations (
-    driver_id, plate_id, status, total_price, check_in, check_out
+    driver_id, parking_spot_id, plate_id, status, total_price, check_in, check_out
 ) VALUES (
-    $1, $2, $3, $4, $5, $6
-) RETURNING id, driver_id, plate_id, status, total_price, check_in, check_out, created_at, updated_at
+    $1, $2, $3, $4, $5, $6, $7
+) RETURNING id, driver_id, plate_id, status, total_price, check_in, check_out, created_at, updated_at, parking_spot_id
 `
 
 type CreateReservationParams struct {
-	DriverID   pgtype.UUID
-	PlateID    pgtype.UUID
-	Status     string
-	TotalPrice decimal.Decimal
-	CheckIn    pgtype.Timestamptz
-	CheckOut   pgtype.Timestamptz
+	DriverID      pgtype.UUID
+	ParkingSpotID pgtype.UUID
+	PlateID       pgtype.UUID
+	Status        string
+	TotalPrice    decimal.Decimal
+	CheckIn       pgtype.Timestamptz
+	CheckOut      pgtype.Timestamptz
 }
 
 func (q *Queries) CreateReservation(ctx context.Context, arg CreateReservationParams) (Reservation, error) {
 	row := q.db.QueryRow(ctx, createReservation,
 		arg.DriverID,
+		arg.ParkingSpotID,
 		arg.PlateID,
 		arg.Status,
 		arg.TotalPrice,
@@ -73,35 +74,60 @@ func (q *Queries) CreateReservation(ctx context.Context, arg CreateReservationPa
 		&i.CheckOut,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ParkingSpotID,
 	)
 	return i, err
 }
 
-const createReservationDetail = `-- name: CreateReservationDetail :exec
-INSERT INTO reservation_details (
-    reservation_id, parking_spot_id
-) VALUES (
-    $1, $2
-)
+const getConfirmedReservationByDriverID = `-- name: GetConfirmedReservationByDriverID :one
+SELECT
+    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    dp.plate_number
+FROM reservations r
+JOIN driver_plates dp ON r.plate_id = dp.id
+WHERE r.driver_id = $1
+AND r.status = 'confirmed'
+LIMIT 1
 `
 
-type CreateReservationDetailParams struct {
-	ReservationID pgtype.UUID
+type GetConfirmedReservationByDriverIDRow struct {
+	ID            pgtype.UUID
+	DriverID      pgtype.UUID
+	PlateID       pgtype.UUID
+	Status        string
+	TotalPrice    decimal.Decimal
+	CheckIn       pgtype.Timestamptz
+	CheckOut      pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 	ParkingSpotID pgtype.UUID
+	PlateNumber   string
 }
 
-func (q *Queries) CreateReservationDetail(ctx context.Context, arg CreateReservationDetailParams) error {
-	_, err := q.db.Exec(ctx, createReservationDetail, arg.ReservationID, arg.ParkingSpotID)
-	return err
+func (q *Queries) GetConfirmedReservationByDriverID(ctx context.Context, driverID pgtype.UUID) (GetConfirmedReservationByDriverIDRow, error) {
+	row := q.db.QueryRow(ctx, getConfirmedReservationByDriverID, driverID)
+	var i GetConfirmedReservationByDriverIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.DriverID,
+		&i.PlateID,
+		&i.Status,
+		&i.TotalPrice,
+		&i.CheckIn,
+		&i.CheckOut,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ParkingSpotID,
+		&i.PlateNumber,
+	)
+	return i, err
 }
 
 const getReservationByID = `-- name: GetReservationByID :one
-SELECT 
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
-    rd.parking_spot_id,
+SELECT
+    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
     dp.plate_number
 FROM reservations r
-JOIN reservation_details rd ON r.id = rd.reservation_id
 JOIN driver_plates dp ON r.plate_id = dp.id
 WHERE r.id = $1 LIMIT 1
 `
@@ -139,13 +165,60 @@ func (q *Queries) GetReservationByID(ctx context.Context, id pgtype.UUID) (GetRe
 	return i, err
 }
 
-const getReservationsByDriverID = `-- name: GetReservationsByDriverID :many
-SELECT 
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
-    rd.parking_spot_id,
+const getReservationByIDAndDriverID = `-- name: GetReservationByIDAndDriverID :one
+SELECT
+    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
     dp.plate_number
 FROM reservations r
-JOIN reservation_details rd ON r.id = rd.reservation_id
+JOIN driver_plates dp ON r.plate_id = dp.id
+WHERE r.id = $1
+AND r.driver_id = $2
+LIMIT 1
+`
+
+type GetReservationByIDAndDriverIDParams struct {
+	ID       pgtype.UUID
+	DriverID pgtype.UUID
+}
+
+type GetReservationByIDAndDriverIDRow struct {
+	ID            pgtype.UUID
+	DriverID      pgtype.UUID
+	PlateID       pgtype.UUID
+	Status        string
+	TotalPrice    decimal.Decimal
+	CheckIn       pgtype.Timestamptz
+	CheckOut      pgtype.Timestamptz
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	ParkingSpotID pgtype.UUID
+	PlateNumber   string
+}
+
+func (q *Queries) GetReservationByIDAndDriverID(ctx context.Context, arg GetReservationByIDAndDriverIDParams) (GetReservationByIDAndDriverIDRow, error) {
+	row := q.db.QueryRow(ctx, getReservationByIDAndDriverID, arg.ID, arg.DriverID)
+	var i GetReservationByIDAndDriverIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.DriverID,
+		&i.PlateID,
+		&i.Status,
+		&i.TotalPrice,
+		&i.CheckIn,
+		&i.CheckOut,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ParkingSpotID,
+		&i.PlateNumber,
+	)
+	return i, err
+}
+
+const getReservationsByDriverID = `-- name: GetReservationsByDriverID :many
+SELECT
+    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    dp.plate_number
+FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
 WHERE r.driver_id = $1
 AND ($2::text = '' OR r.status = $2::text)
@@ -201,6 +274,23 @@ func (q *Queries) GetReservationsByDriverID(ctx context.Context, arg GetReservat
 		return nil, err
 	}
 	return items, nil
+}
+
+const updateReservationCheckOutAndPrice = `-- name: UpdateReservationCheckOutAndPrice :exec
+UPDATE reservations
+SET check_out = $2, total_price = $3, updated_at = CURRENT_TIMESTAMP
+WHERE id = $1
+`
+
+type UpdateReservationCheckOutAndPriceParams struct {
+	ID         pgtype.UUID
+	CheckOut   pgtype.Timestamptz
+	TotalPrice decimal.Decimal
+}
+
+func (q *Queries) UpdateReservationCheckOutAndPrice(ctx context.Context, arg UpdateReservationCheckOutAndPriceParams) error {
+	_, err := q.db.Exec(ctx, updateReservationCheckOutAndPrice, arg.ID, arg.CheckOut, arg.TotalPrice)
+	return err
 }
 
 const updateReservationStatus = `-- name: UpdateReservationStatus :exec

@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/diegoagtz/parking/services/identity/domain"
 	"github.com/diegoagtz/parking/shared/infrastructure"
@@ -14,8 +15,8 @@ var (
 )
 
 type LoginInput struct {
-	Email    string `json:"email" validate:"required,email"`
-	Password string `json:"password" validate:"required"`
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
 }
 
 type LoginOutput struct {
@@ -54,13 +55,12 @@ func (uc *LoginUseCase) Execute(ctx context.Context, input LoginInput) (*LoginOu
 
 	driver, err := uc.driverRepo.FindByUserID(ctx, user.ID)
 	if err != nil {
-		// Should not happen if data integrity is maintained, but handle it
-		return nil, errors.New("driver profile not found")
+		return nil, fmt.Errorf("login: find driver profile: %w", err)
 	}
 
 	token, err := uc.jwtProvider.GenerateToken(user.ID)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("login: generate token: %w", err)
 	}
 
 	return &LoginOutput{

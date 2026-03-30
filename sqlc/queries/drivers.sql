@@ -12,3 +12,13 @@ WHERE user_id = $1 LIMIT 1;
 -- name: GetDriverByID :one
 SELECT * FROM drivers
 WHERE id = $1 LIMIT 1;
+
+-- name: UpdateDriverProfile :one
+UPDATE drivers
+SET
+    name = COALESCE(sqlc.narg(name)::varchar, name),
+    phone = COALESCE(sqlc.narg(phone)::varchar, phone),
+    updated_at = CURRENT_TIMESTAMP
+WHERE id = sqlc.arg(id)
+RETURNING *;
+

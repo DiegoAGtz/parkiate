@@ -2,11 +2,14 @@ package repository
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/diegoagtz/parking/services/parking/domain"
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
 	"github.com/diegoagtz/parking/shared/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -18,66 +21,126 @@ func NewPostgresParkingRepository(queries *db.Queries) *PostgresParkingRepositor
 	return &PostgresParkingRepository{queries: queries}
 }
 
-func (r *PostgresParkingRepository) FindNearby(ctx context.Context, params domain.FindNearbyParams) ([]*domain.Parking, error) {
-	rows, err := r.queries.GetNearbyParking(ctx, db.GetNearbyParkingParams{
-		Lat:    params.Lat,
-		Lng:    params.Lng,
-		Radius: params.RadiusKm,
-		Lim:    int32(params.Limit),
-	})
-	if err != nil {
-		return nil, err
+func (r *PostgresParkingRepository) List(ctx context.Context, params domain.ListParams) ([]*domain.Parking, error) {
+	if params.Lat != nil && params.Lng != nil {
+		radiusKm := params.RadiusKm
+		if radiusKm <= 0 {
+			radiusKm = 5.0
+		}
+		limit := params.Limit
+		if limit <= 0 {
+			limit = 20
+		}
+		rows, err := r.queries.ListParkingsNearby(ctx, db.ListParkingsNearbyParams{
+			Lat:      *params.Lat,
+			Lng:      *params.Lng,
+			RadiusKm: radiusKm,
+			Query:    params.Query,
+			Lim:      int32(limit),
+			Off:      int32((params.Page - 1) * limit),
+		})
+		if err != nil {
+			return nil, err
+		}
+		result := make([]*domain.Parking, len(rows))
+		for i, row := range rows {
+			result[i] = mapNearbyRowToDomain(row)
+		}
+		return result, nil
 	}
 
-	result := make([]*domain.Parking, len(rows))
-	for i, row := range rows {
-		result[i] = mapParkingRowToDomain(row)
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 20
 	}
-	return result, nil
-}
-
-func (r *PostgresParkingRepository) Search(ctx context.Context, params domain.SearchParams) ([]*domain.Parking, error) {
-	rows, err := r.queries.SearchParking(ctx, db.SearchParkingParams{
+	page := params.Page
+	if page <= 0 {
+		page = 1
+	}
+	rows, err := r.queries.ListParkings(ctx, db.ListParkingsParams{
 		Query: params.Query,
-		Lim:   int32(params.Limit),
-		Off:   int32((params.Page - 1) * params.Limit),
+		Lim:   int32(limit),
+		Off:   int32((page - 1) * limit),
 	})
 	if err != nil {
 		return nil, err
 	}
-
 	result := make([]*domain.Parking, len(rows))
 	for i, row := range rows {
-		result[i] = mapSearchRowToDomain(row)
+		result[i] = mapListRowToDomain(row)
 	}
 	return result, nil
 }
 
-func (r *PostgresParkingRepository) Autocomplete(ctx context.Context, query string) ([]*domain.Parking, error) {
-	rows, err := r.queries.AutocompleteParking(ctx, query)
+func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.ListParams) ([]*domain.ParkingPin, error) {
+	if params.Lat != nil && params.Lng != nil {
+		radiusKm := params.RadiusKm
+		if radiusKm <= 0 {
+			radiusKm = 5.0
+		}
+		limit := params.Limit
+		if limit <= 0 {
+			limit = 200
+		}
+		rows, err := r.queries.ListParkingPinsNearby(ctx, db.ListParkingPinsNearbyParams{
+			Lat:      *params.Lat,
+			Lng:      *params.Lng,
+			RadiusKm: radiusKm,
+			Query:    params.Query,
+			Lim:      int32(limit),
+			Off:      int32((params.Page - 1) * limit),
+		})
+		if err != nil {
+			return nil, err
+		}
+		result := make([]*domain.ParkingPin, len(rows))
+		for i, row := range rows {
+			dist := row.DistanceKm
+			result[i] = &domain.ParkingPin{
+				ID:       types.PgToUUID(row.ID),
+				Name:     row.Name,
+				Lat:      row.Latitude.InexactFloat64(),
+				Lng:      row.Longitude.InexactFloat64(),
+				Distance: &dist,
+			}
+		}
+		return result, nil
+	}
+
+	limit := params.Limit
+	if limit <= 0 {
+		limit = 200
+	}
+	page := params.Page
+	if page <= 0 {
+		page = 1
+	}
+	rows, err := r.queries.ListParkingPins(ctx, db.ListParkingPinsParams{
+		Query: params.Query,
+		Lim:   int32(limit),
+		Off:   int32((page - 1) * limit),
+	})
 	if err != nil {
 		return nil, err
 	}
-
-	result := make([]*domain.Parking, len(rows))
+	result := make([]*domain.ParkingPin, len(rows))
 	for i, row := range rows {
-		uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-		result[i] = &domain.Parking{
-			ID:   uid,
-			Name: row.Description,
+		result[i] = &domain.ParkingPin{
+			ID:   types.PgToUUID(row.ID),
+			Name: row.Name,
+			Lat:  row.Latitude.InexactFloat64(),
+			Lng:  row.Longitude.InexactFloat64(),
 		}
 	}
 	return result, nil
 }
 
 func (r *PostgresParkingRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Parking, error) {
-	pgID := pgtype.UUID{}
-	if err := pgID.Scan(id.String()); err != nil {
-		return nil, err
-	}
-
-	row, err := r.queries.GetParkingByID(ctx, pgID)
+	row, err := r.queries.GetParkingByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 
@@ -85,21 +148,14 @@ func (r *PostgresParkingRepository) FindByID(ctx context.Context, id uuid.UUID) 
 }
 
 func (r *PostgresParkingRepository) FindSpotByID(ctx context.Context, id uuid.UUID) (*domain.ParkingSpot, error) {
-	pgID := pgtype.UUID{}
-	if err := pgID.Scan(id.String()); err != nil {
-		return nil, err
-	}
-
-	row, err := r.queries.GetSpotByID(ctx, pgID)
+	row, err := r.queries.GetSpotByID(ctx, types.UUIDToPg(id))
 	if err != nil {
 		return nil, err
 	}
 
-	uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-	pID, _ := uuid.FromBytes(row.ParkingID.Bytes[:])
 	return &domain.ParkingSpot{
-		ID:            uid,
-		ParkingID:     pID,
+		ID:            types.PgToUUID(row.ID),
+		ParkingID:     types.PgToUUID(row.ParkingID),
 		SpotNumber:    row.SpotNumber,
 		Size:          domain.SpotSize(row.Size),
 		IsAvailable:   row.IsAvailable,
@@ -110,13 +166,8 @@ func (r *PostgresParkingRepository) FindSpotByID(ctx context.Context, id uuid.UU
 }
 
 func (r *PostgresParkingRepository) FindSpotsByParkingID(ctx context.Context, parkingID uuid.UUID, availableOnly bool, size string) ([]*domain.ParkingSpot, error) {
-	pgParkingID := pgtype.UUID{}
-	if err := pgParkingID.Scan(parkingID.String()); err != nil {
-		return nil, err
-	}
-
 	rows, err := r.queries.GetSpotsByParkingID(ctx, db.GetSpotsByParkingIDParams{
-		ParkingID:     pgParkingID,
+		ParkingID:     types.UUIDToPg(parkingID),
 		AvailableOnly: availableOnly,
 		SizeFilter:    size,
 	})
@@ -126,11 +177,9 @@ func (r *PostgresParkingRepository) FindSpotsByParkingID(ctx context.Context, pa
 
 	result := make([]*domain.ParkingSpot, len(rows))
 	for i, row := range rows {
-		uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-		pID, _ := uuid.FromBytes(row.ParkingID.Bytes[:])
 		result[i] = &domain.ParkingSpot{
-			ID:            uid,
-			ParkingID:     pID,
+			ID:            types.PgToUUID(row.ID),
+			ParkingID:     types.PgToUUID(row.ParkingID),
 			SpotNumber:    row.SpotNumber,
 			Size:          domain.SpotSize(row.Size),
 			IsAvailable:   row.IsAvailable,
@@ -143,26 +192,20 @@ func (r *PostgresParkingRepository) FindSpotsByParkingID(ctx context.Context, pa
 }
 
 func (r *PostgresParkingRepository) FindAmenitiesByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*domain.Amenity, error) {
-	pgParkingID := pgtype.UUID{}
-	if err := pgParkingID.Scan(parkingID.String()); err != nil {
-		return nil, err
-	}
-
-	rows, err := r.queries.GetAmenitiesByParkingID(ctx, pgParkingID)
+	rows, err := r.queries.GetAmenitiesByParkingID(ctx, types.UUIDToPg(parkingID))
 	if err != nil {
 		return nil, err
 	}
 
 	result := make([]*domain.Amenity, len(rows))
 	for i, row := range rows {
-		uid, _ := uuid.FromBytes(row.ID.Bytes[:])
 		var desc *string
 		if row.Description.Valid {
 			d := row.Description.String
 			desc = &d
 		}
 		result[i] = &domain.Amenity{
-			ID:          uid,
+			ID:          types.PgToUUID(row.ID),
 			Name:        row.Name,
 			Description: desc,
 			Price:       types.NewMoney(row.Price),
@@ -173,11 +216,97 @@ func (r *PostgresParkingRepository) FindAmenitiesByParkingID(ctx context.Context
 	return result, nil
 }
 
+func (r *PostgresParkingRepository) FindTimetableByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*domain.TimetableEntry, error) {
+	rows, err := r.queries.GetTimetableByParkingID(ctx, types.UUIDToPg(parkingID))
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]*domain.TimetableEntry, len(rows))
+	for i, row := range rows {
+		result[i] = &domain.TimetableEntry{
+			WeekDay:   row.WeekDay,
+			OpenTime:  formatPgTime(row.OpenTime),
+			CloseTime: formatPgTime(row.CloseTime),
+		}
+	}
+	return result, nil
+}
+
+func (r *PostgresParkingRepository) FindRatingsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*domain.Rating, error) {
+	rows, err := r.queries.GetRatingsByParkingID(ctx, types.UUIDToPg(parkingID))
+	if err != nil {
+		return nil, err
+	}
+
+	result := make([]*domain.Rating, len(rows))
+	for i, row := range rows {
+		var desc *string
+		if row.Description.Valid {
+			d := row.Description.String
+			desc = &d
+		}
+
+		result[i] = &domain.Rating{
+			ID:            types.PgToUUID(row.ID),
+			UserID:        types.PgToUUID(row.UserID),
+			UserName:      row.UserName,
+			ReservationID: types.PgToUUID(row.ReservationID),
+			Description:   desc,
+			Rating:        int(row.Rating),
+			CreatedAt:     row.CreatedAt.Time,
+		}
+	}
+	return result, nil
+}
+
+func (r *PostgresParkingRepository) FindRatingByReservationAndUser(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID) (*domain.Rating, error) {
+	row, err := r.queries.GetRatingByReservationIDAndUserID(ctx, db.GetRatingByReservationIDAndUserIDParams{
+		ReservationID: types.UUIDToPg(reservationID),
+		UserID:        types.UUIDToPg(userID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+
+	var desc *string
+	if row.Description.Valid {
+		d := row.Description.String
+		desc = &d
+	}
+
+	return &domain.Rating{
+		ID:            types.PgToUUID(row.ID),
+		UserID:        types.PgToUUID(row.UserID),
+		ReservationID: types.PgToUUID(row.ReservationID),
+		Description:   desc,
+		Rating:        int(row.Rating),
+		CreatedAt:     row.CreatedAt.Time,
+	}, nil
+}
+
+func (r *PostgresParkingRepository) CreateRating(ctx context.Context, rating *domain.Rating) error {
+	desc := pgtype.Text{Valid: false}
+	if rating.Description != nil {
+		desc = pgtype.Text{String: *rating.Description, Valid: true}
+	}
+
+	_, err := r.queries.CreateRating(ctx, db.CreateRatingParams{
+		UserID:        types.UUIDToPg(rating.UserID),
+		ReservationID: types.UUIDToPg(rating.ReservationID),
+		Description:   desc,
+		Rating:        int32(rating.Rating),
+	})
+	return err
+}
+
 // Helpers
-func mapParkingRowToDomain(row db.GetNearbyParkingRow) *domain.Parking {
-	uid, _ := uuid.FromBytes(row.ID.Bytes[:])
+func mapListRowToDomain(row db.ListParkingsRow) *domain.Parking {
 	return &domain.Parking{
-		ID:                  uid,
+		ID:                  types.PgToUUID(row.ID),
 		Name:                row.Name,
 		Address:             row.Address,
 		Status:              domain.ParkingStatus(row.Status),
@@ -190,10 +319,10 @@ func mapParkingRowToDomain(row db.GetNearbyParkingRow) *domain.Parking {
 	}
 }
 
-func mapSearchRowToDomain(row db.SearchParkingRow) *domain.Parking {
-	uid, _ := uuid.FromBytes(row.ID.Bytes[:])
+func mapNearbyRowToDomain(row db.ListParkingsNearbyRow) *domain.Parking {
+	dist := row.DistanceKm
 	return &domain.Parking{
-		ID:                  uid,
+		ID:                  types.PgToUUID(row.ID),
 		Name:                row.Name,
 		Address:             row.Address,
 		Status:              domain.ParkingStatus(row.Status),
@@ -201,15 +330,15 @@ func mapSearchRowToDomain(row db.SearchParkingRow) *domain.Parking {
 		AvailableSpotsCount: int(row.AvailableSpotsCount),
 		PriceFrom:           types.NewMoney(row.PriceFrom),
 		Rating:              row.AverageRating,
+		Distance:            &dist,
 		CreatedAt:           row.CreatedAt.Time,
 		UpdatedAt:           row.UpdatedAt.Time,
 	}
 }
 
 func mapGetByIDRowToDomain(row db.GetParkingByIDRow) *domain.Parking {
-	uid, _ := uuid.FromBytes(row.ID.Bytes[:])
 	return &domain.Parking{
-		ID:                  uid,
+		ID:                  types.PgToUUID(row.ID),
 		Name:                row.Name,
 		Address:             row.Address,
 		Status:              domain.ParkingStatus(row.Status),
@@ -220,4 +349,11 @@ func mapGetByIDRowToDomain(row db.GetParkingByIDRow) *domain.Parking {
 		CreatedAt:           row.CreatedAt.Time,
 		UpdatedAt:           row.UpdatedAt.Time,
 	}
+}
+
+func formatPgTime(t pgtype.Time) string {
+	totalSeconds := t.Microseconds / 1_000_000
+	hours := totalSeconds / 3600
+	minutes := (totalSeconds % 3600) / 60
+	return fmt.Sprintf("%02d:%02d", hours, minutes)
 }

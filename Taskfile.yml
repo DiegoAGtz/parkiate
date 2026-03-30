@@ -124,17 +124,32 @@ tasks:
   lint:
     desc: "Run linter"
     cmds:
-      - golangci-lint run ./...
+      - golangci-lint run ./cmd/... ./services/... ./shared/...
+
+  fmt:
+    desc: "Run formatter"
+    cmds:
+      - gofmt -l -w ./cmd ./services ./shared
+
+  swagger:
+    desc: "Generate Swagger documentation"
+    cmds:
+      - swag init -g cmd/api/main.go -o api/docs --parseDependency --parseInternal
+
+  swagger:fmt:
+    desc: "Format Swagger annotations"
+    cmds:
+      - swag fmt -g cmd/api/main.go
 
   test:
     desc: "Run unit tests"
     cmds:
-      - go test -v ./... -race -cover
+      - go test -v ./services/... ./cmd/... ./shared/... -race -cover
 
   test:integration:
     desc: "Run integration tests"
     cmds:
-      - go test -v ./src/test/integration/... -tags=integration
+      - go test -v ./services/.../adapter/repository/... -tags=integration -race -cover
 
   init:
     desc: "Initialize the project (docker, migrations, build)"

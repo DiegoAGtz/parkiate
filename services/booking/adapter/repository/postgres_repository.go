@@ -2,106 +2,55 @@ package repository
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/diegoagtz/parking/services/booking/domain"
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
 	"github.com/diegoagtz/parking/shared/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/shopspring/decimal"
 )
 
 type PostgresReservationRepository struct {
-	pool    *pgxpool.Pool
 	queries *db.Queries
 }
 
-func NewPostgresReservationRepository(pool *pgxpool.Pool, queries *db.Queries) *PostgresReservationRepository {
-	return &PostgresReservationRepository{
-		pool:    pool,
-		queries: queries,
-	}
+func NewPostgresReservationRepository(queries *db.Queries) *PostgresReservationRepository {
+	return &PostgresReservationRepository{queries: queries}
 }
 
 func (r *PostgresReservationRepository) Create(ctx context.Context, res *domain.Reservation) error {
-	// Use transaction for reservation + reservation_detail
-	tx, err := r.pool.Begin(ctx)
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback(ctx)
+	driverID := types.UUIDToPg(res.DriverID)
+	plateID := types.UUIDToPg(res.PlateID)
+	spotID := types.UUIDToPg(res.ParkingSpotID)
 
-	qtx := r.queries.WithTx(tx)
-
-	driverID := pgtype.UUID{}
-	_ = driverID.Scan(res.DriverID.String())
-	plateID := pgtype.UUID{}
-	_ = plateID.Scan(res.PlateID.String())
-	spotID := pgtype.UUID{}
-	_ = spotID.Scan(res.ParkingSpotID.String())
-
-	dbRes, err := qtx.CreateReservation(ctx, db.CreateReservationParams{
-		DriverID:   driverID,
-		PlateID:    plateID,
-		Status:     string(res.Status),
-		TotalPrice: res.TotalPrice.Decimal,
-		CheckIn:    pgtype.Timestamptz{Time: res.CheckIn, Valid: true},
-		CheckOut:   pgtype.Timestamptz{Time: res.CheckOut, Valid: true},
-	})
-	if err != nil {
-		return err
-	}
-
-	// Update domain entity ID from DB if necessary, but here we set it
-	// Wait, CreateReservation in my SQL doesn't take ID, it returns *.
-	resID := dbRes.ID
-
-	err = qtx.CreateReservationDetail(ctx, db.CreateReservationDetailParams{
-		ReservationID: resID,
+	_, err := r.queries.CreateReservation(ctx, db.CreateReservationParams{
+		DriverID:      driverID,
 		ParkingSpotID: spotID,
+		PlateID:       plateID,
+		Status:        string(res.Status),
+		TotalPrice:    res.TotalPrice.Decimal,
+		CheckIn:       pgtype.Timestamptz{Time: res.CheckIn, Valid: true},
+		CheckOut:      pgtype.Timestamptz{Time: res.CheckOut, Valid: true},
 	})
-	if err != nil {
-		return err
-	}
-
-	return tx.Commit(ctx)
+	return err
 }
 
 func (r *PostgresReservationRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Reservation, error) {
-	pgID := pgtype.UUID{}
-	_ = pgID.Scan(id.String())
-
-	row, err := r.queries.GetReservationByID(ctx, pgID)
+	row, err := r.queries.GetReservationByID(ctx, types.UUIDToPg(id))
 	if err != nil {
 		return nil, err
 	}
 
-	uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-	dID, _ := uuid.FromBytes(row.DriverID.Bytes[:])
-	pID, _ := uuid.FromBytes(row.PlateID.Bytes[:])
-	sID, _ := uuid.FromBytes(row.ParkingSpotID.Bytes[:])
-
-	return &domain.Reservation{
-		ID:            uid,
-		DriverID:      dID,
-		PlateID:       pID,
-		ParkingSpotID: sID,
-		Status:        domain.ReservationStatus(row.Status),
-		TotalPrice:    types.NewMoney(row.TotalPrice),
-		CheckIn:       row.CheckIn.Time,
-		CheckOut:      row.CheckOut.Time,
-		CreatedAt:     row.CreatedAt.Time,
-		UpdatedAt:     row.UpdatedAt.Time,
-	}, nil
+	return toDomainReservation(row.ID, row.DriverID, row.PlateID, row.ParkingSpotID, row.Status, row.TotalPrice, row.CheckIn, row.CheckOut, row.CreatedAt, row.UpdatedAt), nil
 }
 
 func (r *PostgresReservationRepository) FindByDriverID(ctx context.Context, driverID uuid.UUID, status string) ([]*domain.Reservation, error) {
-	pgDriverID := pgtype.UUID{}
-	_ = pgDriverID.Scan(driverID.String())
-
 	rows, err := r.queries.GetReservationsByDriverID(ctx, db.GetReservationsByDriverIDParams{
-		DriverID: pgDriverID,
+		DriverID: types.UUIDToPg(driverID),
 		Column2:  status,
 	})
 	if err != nil {
@@ -110,44 +59,82 @@ func (r *PostgresReservationRepository) FindByDriverID(ctx context.Context, driv
 
 	result := make([]*domain.Reservation, len(rows))
 	for i, row := range rows {
-		uid, _ := uuid.FromBytes(row.ID.Bytes[:])
-		dID, _ := uuid.FromBytes(row.DriverID.Bytes[:])
-		pID, _ := uuid.FromBytes(row.PlateID.Bytes[:])
-		sID, _ := uuid.FromBytes(row.ParkingSpotID.Bytes[:])
-
-		result[i] = &domain.Reservation{
-			ID:            uid,
-			DriverID:      dID,
-			PlateID:       pID,
-			ParkingSpotID: sID,
-			Status:        domain.ReservationStatus(row.Status),
-			TotalPrice:    types.NewMoney(row.TotalPrice),
-			CheckIn:       row.CheckIn.Time,
-			CheckOut:      row.CheckOut.Time,
-			CreatedAt:     row.CreatedAt.Time,
-			UpdatedAt:     row.UpdatedAt.Time,
-		}
+		result[i] = toDomainReservation(row.ID, row.DriverID, row.PlateID, row.ParkingSpotID, row.Status, row.TotalPrice, row.CheckIn, row.CheckOut, row.CreatedAt, row.UpdatedAt)
 	}
 	return result, nil
 }
 
-func (r *PostgresReservationRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.ReservationStatus) error {
-	pgID := pgtype.UUID{}
-	_ = pgID.Scan(id.String())
+func (r *PostgresReservationRepository) FindConfirmedByDriverID(ctx context.Context, driverID uuid.UUID) (*domain.Reservation, error) {
+	row, err := r.queries.GetConfirmedReservationByDriverID(ctx, types.UUIDToPg(driverID))
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
 
+	return toDomainReservation(row.ID, row.DriverID, row.PlateID, row.ParkingSpotID, row.Status, row.TotalPrice, row.CheckIn, row.CheckOut, row.CreatedAt, row.UpdatedAt), nil
+}
+
+func (r *PostgresReservationRepository) FindByIDAndDriverID(ctx context.Context, id uuid.UUID, driverID uuid.UUID) (*domain.Reservation, error) {
+	row, err := r.queries.GetReservationByIDAndDriverID(ctx, db.GetReservationByIDAndDriverIDParams{
+		ID:       types.UUIDToPg(id),
+		DriverID: types.UUIDToPg(driverID),
+	})
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+
+	return toDomainReservation(row.ID, row.DriverID, row.PlateID, row.ParkingSpotID, row.Status, row.TotalPrice, row.CheckIn, row.CheckOut, row.CreatedAt, row.UpdatedAt), nil
+}
+
+func (r *PostgresReservationRepository) UpdateStatus(ctx context.Context, id uuid.UUID, status domain.ReservationStatus) error {
 	return r.queries.UpdateReservationStatus(ctx, db.UpdateReservationStatusParams{
-		ID:     pgID,
+		ID:     types.UUIDToPg(id),
 		Status: string(status),
 	})
 }
 
-func (r *PostgresReservationRepository) CheckOverlap(ctx context.Context, spotID uuid.UUID, checkIn, checkOut time.Time) (bool, error) {
-	pgSpotID := pgtype.UUID{}
-	_ = pgSpotID.Scan(spotID.String())
+func (r *PostgresReservationRepository) UpdateCheckOutAndPrice(ctx context.Context, id uuid.UUID, checkOut time.Time, totalPrice types.Money) error {
+	return r.queries.UpdateReservationCheckOutAndPrice(ctx, db.UpdateReservationCheckOutAndPriceParams{
+		ID:         types.UUIDToPg(id),
+		CheckOut:   pgtype.Timestamptz{Time: checkOut, Valid: true},
+		TotalPrice: totalPrice.Decimal,
+	})
+}
 
+func (r *PostgresReservationRepository) CheckOverlap(ctx context.Context, spotID uuid.UUID, checkIn, checkOut time.Time) (bool, error) {
 	return r.queries.CheckOverlap(ctx, db.CheckOverlapParams{
-		ParkingSpotID: pgSpotID,
+		ParkingSpotID: types.UUIDToPg(spotID),
 		CheckIn:       pgtype.Timestamptz{Time: checkIn, Valid: true},
 		CheckOut:      pgtype.Timestamptz{Time: checkOut, Valid: true},
 	})
+}
+
+func toDomainReservation(
+	id, driverID, plateID, spotID pgtype.UUID,
+	status string,
+	totalPrice decimal.Decimal,
+	checkIn, checkOut, createdAt, updatedAt pgtype.Timestamptz,
+) *domain.Reservation {
+	uid := types.PgToUUID(id)
+	dID := types.PgToUUID(driverID)
+	pID := types.PgToUUID(plateID)
+	sID := types.PgToUUID(spotID)
+
+	return &domain.Reservation{
+		ID:            uid,
+		DriverID:      dID,
+		PlateID:       pID,
+		ParkingSpotID: sID,
+		Status:        domain.ReservationStatus(status),
+		TotalPrice:    types.NewMoney(totalPrice),
+		CheckIn:       checkIn.Time,
+		CheckOut:      checkOut.Time,
+		CreatedAt:     createdAt.Time,
+		UpdatedAt:     updatedAt.Time,
+	}
 }
