@@ -52,7 +52,7 @@ const maxPinsLimit = 500
 // @Param        radius_km query    number  false "Search radius in km (default 5)"
 // @Param        page      query    int     false "Page number (default 1)"
 // @Param        limit     query    int     false "Results per page (default 20, max 100)"
-// @Success      200  {array}   domain.Parking
+// @Success      200  {object}  handler.PagedResponse[handler.ParkingResponse]
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings [get]
@@ -96,14 +96,14 @@ func (h *ParkingHandler) List(c *gin.Context) {
 		}
 	}
 
-	parkings, err := h.discoveryUC.List(c.Request.Context(), params)
+	result, err := h.discoveryUC.List(c.Request.Context(), params)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
-	c.JSON(http.StatusOK, parkings)
+	c.JSON(http.StatusOK, toPagedParkingResponse(result))
 }
 
 // Pins godoc
@@ -117,7 +117,7 @@ func (h *ParkingHandler) List(c *gin.Context) {
 // @Param        radius_km query    number  false "Search radius in km (default 5)"
 // @Param        page      query    int     false "Page number (default 1)"
 // @Param        limit     query    int     false "Results per page (default 200, max 500)"
-// @Success      200  {array}   domain.ParkingPin
+// @Success      200  {object}  handler.PagedResponse[handler.ParkingPinResponse]
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings/pins [get]
@@ -161,14 +161,14 @@ func (h *ParkingHandler) Pins(c *gin.Context) {
 		}
 	}
 
-	pins, err := h.discoveryUC.ListPins(c.Request.Context(), params)
+	result, err := h.discoveryUC.ListPins(c.Request.Context(), params)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, errResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
-	c.JSON(http.StatusOK, pins)
+	c.JSON(http.StatusOK, toPagedPinResponse(result))
 }
 
 // GetByID godoc

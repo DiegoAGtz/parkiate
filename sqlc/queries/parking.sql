@@ -76,6 +76,19 @@ AND (sqlc.arg(query)::text = '' OR name ILIKE '%' || sqlc.arg(query)::text || '%
 ORDER BY distance_km ASC
 LIMIT sqlc.arg(lim)::int OFFSET sqlc.arg(off)::int;
 
+-- name: CountParkings :one
+SELECT COUNT(*)::bigint
+FROM parking p
+WHERE p.status = 'open'
+AND (sqlc.arg(query)::text = '' OR p.name ILIKE '%' || sqlc.arg(query)::text || '%' OR p.address ILIKE '%' || sqlc.arg(query)::text || '%');
+
+-- name: CountParkingsNearby :one
+SELECT COUNT(*)::bigint
+FROM parking p
+WHERE p.status = 'open'
+AND (6371 * acos(cos(radians(sqlc.arg(lat)::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians(sqlc.arg(lng)::float)) + sin(radians(sqlc.arg(lat)::float)) * sin(radians(p.latitude)))) < sqlc.arg(radius_km)::float
+AND (sqlc.arg(query)::text = '' OR p.name ILIKE '%' || sqlc.arg(query)::text || '%' OR p.address ILIKE '%' || sqlc.arg(query)::text || '%');
+
 -- name: GetParkingByID :one
 SELECT
     p.*,

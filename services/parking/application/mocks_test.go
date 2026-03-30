@@ -9,8 +9,8 @@ import (
 
 // stubParkingRepo is a configurable stub for domain.ParkingRepository.
 type stubParkingRepo struct {
-	listFn                         func(ctx context.Context, params domain.ListParams) ([]*domain.Parking, error)
-	listPinsFn                     func(ctx context.Context, params domain.ListParams) ([]*domain.ParkingPin, error)
+	listFn                         func(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.Parking], error)
+	listPinsFn                     func(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.ParkingPin], error)
 	findByIDFn                     func(ctx context.Context, id uuid.UUID) (*domain.Parking, error)
 	findSpotByIDFn                 func(ctx context.Context, id uuid.UUID) (*domain.ParkingSpot, error)
 	findSpotsByParkingIDFn         func(ctx context.Context, parkingID uuid.UUID, availableOnly bool, size string) ([]*domain.ParkingSpot, error)
@@ -21,17 +21,17 @@ type stubParkingRepo struct {
 	createRatingFn                 func(ctx context.Context, rating *domain.Rating) error
 }
 
-func (s *stubParkingRepo) List(ctx context.Context, params domain.ListParams) ([]*domain.Parking, error) {
+func (s *stubParkingRepo) List(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.Parking], error) {
 	if s.listFn != nil {
 		return s.listFn(ctx, params)
 	}
-	return nil, nil
+	return &domain.PagedResult[*domain.Parking]{}, nil
 }
-func (s *stubParkingRepo) ListPins(ctx context.Context, params domain.ListParams) ([]*domain.ParkingPin, error) {
+func (s *stubParkingRepo) ListPins(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.ParkingPin], error) {
 	if s.listPinsFn != nil {
 		return s.listPinsFn(ctx, params)
 	}
-	return nil, nil
+	return &domain.PagedResult[*domain.ParkingPin]{}, nil
 }
 func (s *stubParkingRepo) FindByID(ctx context.Context, id uuid.UUID) (*domain.Parking, error) {
 	if s.findByIDFn != nil {

@@ -11,8 +11,8 @@ import (
 var ErrNotFound = errors.New("not found")
 
 type ParkingRepository interface {
-	List(ctx context.Context, params ListParams) ([]*Parking, error)
-	ListPins(ctx context.Context, params ListParams) ([]*ParkingPin, error)
+	List(ctx context.Context, params ListParams) (*PagedResult[*Parking], error)
+	ListPins(ctx context.Context, params ListParams) (*PagedResult[*ParkingPin], error)
 	FindByID(ctx context.Context, id uuid.UUID) (*Parking, error)
 	FindSpotByID(ctx context.Context, id uuid.UUID) (*ParkingSpot, error)
 	FindSpotsByParkingID(ctx context.Context, parkingID uuid.UUID, availableOnly bool, size string) ([]*ParkingSpot, error)
@@ -35,4 +35,12 @@ type ListParams struct {
 	Query    string
 	Page     int
 	Limit    int
+}
+
+type PagedResult[T any] struct {
+	Data       []T `json:"data"`
+	Page       int `json:"page"`
+	Limit      int `json:"limit"`
+	Total      int `json:"total"`
+	TotalPages int `json:"total_pages"`
 }

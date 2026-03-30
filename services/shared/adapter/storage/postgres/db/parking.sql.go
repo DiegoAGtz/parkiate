@@ -12,6 +12,47 @@ import (
 	decimal "github.com/shopspring/decimal"
 )
 
+const countParkings = `-- name: CountParkings :one
+SELECT COUNT(*)::bigint
+FROM parking p
+WHERE p.status = 'open'
+AND ($1::text = '' OR p.name ILIKE '%' || $1::text || '%' OR p.address ILIKE '%' || $1::text || '%')
+`
+
+func (q *Queries) CountParkings(ctx context.Context, query string) (int64, error) {
+	row := q.db.QueryRow(ctx, countParkings, query)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
+const countParkingsNearby = `-- name: CountParkingsNearby :one
+SELECT COUNT(*)::bigint
+FROM parking p
+WHERE p.status = 'open'
+AND (6371 * acos(cos(radians($1::float)) * cos(radians(p.latitude)) * cos(radians(p.longitude) - radians($2::float)) + sin(radians($1::float)) * sin(radians(p.latitude)))) < $3::float
+AND ($4::text = '' OR p.name ILIKE '%' || $4::text || '%' OR p.address ILIKE '%' || $4::text || '%')
+`
+
+type CountParkingsNearbyParams struct {
+	Lat      float64
+	Lng      float64
+	RadiusKm float64
+	Query    string
+}
+
+func (q *Queries) CountParkingsNearby(ctx context.Context, arg CountParkingsNearbyParams) (int64, error) {
+	row := q.db.QueryRow(ctx, countParkingsNearby,
+		arg.Lat,
+		arg.Lng,
+		arg.RadiusKm,
+		arg.Query,
+	)
+	var column_1 int64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const createAmenity = `-- name: CreateAmenity :one
 INSERT INTO amenities (
     name, description, price

@@ -1,20 +1,56 @@
-# exclude any development-specific files
-.vscode/
-.idea/
-
-# exclude any dependency directories
-vendor/
-
-# exclude build artifacts
-build/
-dist/
+# --- Project Specifics ---
+# Build artifacts
 bin/
+# Live reload / temporary files
 tmp/
+# Swagger documentation (auto-generated)
+api/docs/
+# PostgreSQL data (local development)
+postgres_data/
+# Logs
 log/
-
-# exclude any development-specific files
-*.env
 *.log
+
+# --- Go Specifics ---
+# Compiled binaries
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+# Test and coverage artifacts
 *.test
 *.out
-coverage*
+coverage.txt
+coverage.html
+# Dependency directory (not recommended for this project's manual DI)
+vendor/
+
+# --- Environment & Secrets ---
+# Ignore all .env files EXCEPT the example
+.env
+*.env
+!.env.example
+
+# --- IDE & Editors ---
+# VS Code
+.vscode/
+# JetBrains (IntelliJ, GoLand)
+.idea/
+*.iws
+*.iml
+*.ipr
+
+# --- OS Specifics ---
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# --- Docker ---
+# If using Docker for Mac/Windows, sometimes these appear
+.docker-compose.un~

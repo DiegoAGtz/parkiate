@@ -24,10 +24,10 @@ func (m *mockReservationVerifier) VerifyOwnership(_ context.Context, _, _ uuid.U
 	return nil
 }
 
-func (m *mockParkingRepository) List(ctx context.Context, params domain.ListParams) ([]*domain.Parking, error) {
+func (m *mockParkingRepository) List(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.Parking], error) {
 	m.listCalled = true
 	m.listParams = params
-	return []*domain.Parking{}, nil
+	return &domain.PagedResult[*domain.Parking]{}, nil
 }
 
 func TestListHandler(t *testing.T) {

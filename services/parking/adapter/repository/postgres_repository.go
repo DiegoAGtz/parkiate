@@ -21,7 +21,7 @@ func NewPostgresParkingRepository(queries *db.Queries) *PostgresParkingRepositor
 	return &PostgresParkingRepository{queries: queries}
 }
 
-func (r *PostgresParkingRepository) List(ctx context.Context, params domain.ListParams) ([]*domain.Parking, error) {
+func (r *PostgresParkingRepository) List(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.Parking], error) {
 	if params.Lat != nil && params.Lng != nil {
 		radiusKm := params.RadiusKm
 		if radiusKm <= 0 {
@@ -42,11 +42,20 @@ func (r *PostgresParkingRepository) List(ctx context.Context, params domain.List
 		if err != nil {
 			return nil, err
 		}
-		result := make([]*domain.Parking, len(rows))
-		for i, row := range rows {
-			result[i] = mapNearbyRowToDomain(row)
+		total, err := r.queries.CountParkingsNearby(ctx, db.CountParkingsNearbyParams{
+			Lat:      *params.Lat,
+			Lng:      *params.Lng,
+			RadiusKm: radiusKm,
+			Query:    params.Query,
+		})
+		if err != nil {
+			return nil, err
 		}
-		return result, nil
+		data := make([]*domain.Parking, len(rows))
+		for i, row := range rows {
+			data[i] = mapNearbyRowToDomain(row)
+		}
+		return pagedResult(data, params.Page, limit, int(total)), nil
 	}
 
 	limit := params.Limit
@@ -65,14 +74,18 @@ func (r *PostgresParkingRepository) List(ctx context.Context, params domain.List
 	if err != nil {
 		return nil, err
 	}
-	result := make([]*domain.Parking, len(rows))
-	for i, row := range rows {
-		result[i] = mapListRowToDomain(row)
+	total, err := r.queries.CountParkings(ctx, params.Query)
+	if err != nil {
+		return nil, err
 	}
-	return result, nil
+	data := make([]*domain.Parking, len(rows))
+	for i, row := range rows {
+		data[i] = mapListRowToDomain(row)
+	}
+	return pagedResult(data, page, limit, int(total)), nil
 }
 
-func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.ListParams) ([]*domain.ParkingPin, error) {
+func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.ListParams) (*domain.PagedResult[*domain.ParkingPin], error) {
 	if params.Lat != nil && params.Lng != nil {
 		radiusKm := params.RadiusKm
 		if radiusKm <= 0 {
@@ -93,10 +106,19 @@ func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.
 		if err != nil {
 			return nil, err
 		}
-		result := make([]*domain.ParkingPin, len(rows))
+		total, err := r.queries.CountParkingsNearby(ctx, db.CountParkingsNearbyParams{
+			Lat:      *params.Lat,
+			Lng:      *params.Lng,
+			RadiusKm: radiusKm,
+			Query:    params.Query,
+		})
+		if err != nil {
+			return nil, err
+		}
+		data := make([]*domain.ParkingPin, len(rows))
 		for i, row := range rows {
 			dist := row.DistanceKm
-			result[i] = &domain.ParkingPin{
+			data[i] = &domain.ParkingPin{
 				ID:       types.PgToUUID(row.ID),
 				Name:     row.Name,
 				Lat:      row.Latitude.InexactFloat64(),
@@ -104,7 +126,7 @@ func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.
 				Distance: &dist,
 			}
 		}
-		return result, nil
+		return pagedResult(data, params.Page, limit, int(total)), nil
 	}
 
 	limit := params.Limit
@@ -123,16 +145,20 @@ func (r *PostgresParkingRepository) ListPins(ctx context.Context, params domain.
 	if err != nil {
 		return nil, err
 	}
-	result := make([]*domain.ParkingPin, len(rows))
+	total, err := r.queries.CountParkings(ctx, params.Query)
+	if err != nil {
+		return nil, err
+	}
+	data := make([]*domain.ParkingPin, len(rows))
 	for i, row := range rows {
-		result[i] = &domain.ParkingPin{
+		data[i] = &domain.ParkingPin{
 			ID:   types.PgToUUID(row.ID),
 			Name: row.Name,
 			Lat:  row.Latitude.InexactFloat64(),
 			Lng:  row.Longitude.InexactFloat64(),
 		}
 	}
-	return result, nil
+	return pagedResult(data, page, limit, int(total)), nil
 }
 
 func (r *PostgresParkingRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Parking, error) {
@@ -301,6 +327,20 @@ func (r *PostgresParkingRepository) CreateRating(ctx context.Context, rating *do
 		Rating:        int32(rating.Rating),
 	})
 	return err
+}
+
+func pagedResult[T any](data []T, page, limit, total int) *domain.PagedResult[T] {
+	totalPages := total / limit
+	if total%limit != 0 {
+		totalPages++
+	}
+	return &domain.PagedResult[T]{
+		Data:       data,
+		Page:       page,
+		Limit:      limit,
+		Total:      total,
+		TotalPages: totalPages,
+	}
 }
 
 // Helpers
