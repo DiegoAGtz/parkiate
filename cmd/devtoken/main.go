@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
@@ -24,6 +25,7 @@ func main() {
 	name := flag.String("name", "", "Name claim")
 	exp := flag.Duration("exp", 24*time.Hour, "Token expiration duration")
 	serveJWKS := flag.Bool("serve-jwks", false, "Start a local JWKS server on :9090")
+	roles := flag.String("roles", "driver", "Comma-separated realm roles (e.g. driver,admin)")
 	flag.Parse()
 
 	testdataDir := findTestdataDir()
@@ -34,10 +36,11 @@ func main() {
 	}
 
 	if *sub == "" {
-		fmt.Fprintln(os.Stderr, "Usage: devtoken --sub <external_auth_id> [--email <email>] [--name <name>] [--exp <duration>]")
+		fmt.Fprintln(os.Stderr, "Usage: devtoken --sub <external_auth_id> [--email <email>] [--name <name>] [--roles <roles>] [--exp <duration>]")
 		fmt.Fprintln(os.Stderr, "       devtoken --serve-jwks")
 		fmt.Fprintln(os.Stderr, "\nExamples:")
-		fmt.Fprintln(os.Stderr, "  devtoken --sub seed-diego-001 --name 'Diego Aguilar' --email diego@parkiate.com")
+		fmt.Fprintln(os.Stderr, "  devtoken --sub seed-diego-001 --name 'Diego Aguilar' --email diego@parkiate.com --roles driver")
+		fmt.Fprintln(os.Stderr, "  devtoken --sub admin-001 --roles admin,driver")
 		fmt.Fprintln(os.Stderr, "  devtoken --serve-jwks")
 		os.Exit(1)
 	}
@@ -54,6 +57,12 @@ func main() {
 	}
 	if *name != "" {
 		claims["name"] = *name
+	}
+	if *roles != "" {
+		roleList := strings.Split(*roles, ",")
+		claims["realm_access"] = map[string]interface{}{
+			"roles": roleList,
+		}
 	}
 
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, claims)
