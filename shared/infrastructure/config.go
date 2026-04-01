@@ -17,9 +17,9 @@ type Config struct {
 	DBUser       string `env:"DB_USER" envDefault:"parkiate"`
 	DBPassword   string `env:"DB_PASSWORD"`
 	DBName       string `env:"DB_NAME" envDefault:"parkiate_db"`
-	AuthJWKSURL  string `env:"AUTH_JWKS_URL"`
-	AuthIssuer   string `env:"AUTH_ISSUER"`
-	AuthAudience string `env:"AUTH_AUDIENCE"`
+	AuthJWKSURL  string `env:"AUTH_JWKS_URL" envDefault:"http://localhost:8081/realms/parkiate/protocol/openid-connect/certs"`
+	AuthIssuer   string `env:"AUTH_ISSUER" envDefault:"http://localhost:8081/realms/parkiate"`
+	AuthAudience string `env:"AUTH_AUDIENCE" envDefault:"parkiate-api"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -34,9 +34,6 @@ func LoadConfig() (*Config, error) {
 
 	if cfg.DBPassword == "" {
 		return nil, fmt.Errorf("DB_PASSWORD environment variable is required")
-	}
-	if cfg.AuthJWKSURL == "" {
-		return nil, fmt.Errorf("AUTH_JWKS_URL environment variable is required")
 	}
 
 	return cfg, nil
