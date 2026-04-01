@@ -31,8 +31,9 @@ services:
       APP_ENV: ${APP_ENV:-development}
       APP_NAME: ${APP_NAME:-parkiate}
       APP_PORT: ${PORT:-8080}
-      JWT_SECRET: ${JWT_SECRET:-super_secret_key_change_me}
-      JWT_EXPIRATION: ${JWT_EXPIRATION:-24h}
+      AUTH_JWKS_URL: http://keycloak:8080/realms/parkiate/protocol/openid-connect/certs
+      AUTH_ISSUER: http://localhost:8081/realms/parkiate
+      AUTH_AUDIENCE: parkiate-api
     ports:
       - "${PORT:-8080}:${PORT:-8080}"
     volumes:
@@ -60,6 +61,7 @@ services:
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
       KC_HTTP_ENABLED: "true"
       KC_HOSTNAME_STRICT: "false"
+      KC_HOSTNAME_URL: http://localhost:8081
       KC_HEALTH_ENABLED: "true"
     ports:
       - "8081:8080"
