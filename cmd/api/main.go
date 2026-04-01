@@ -180,6 +180,12 @@ func setupRouter(
 	registerReservationRoutes(protected, reservationHandler, parkingHandler)
 	registerPaymentRoutes(protected, paymentHandler)
 
+	admin := protected.Group("/admin")
+	admin.Use(middleware.RequireRole("admin"))
+	admin.GET("/stats", func(c *gin.Context) {
+		c.JSON(http.StatusOK, gin.H{"message": "Welcome, Administrator"})
+	})
+
 	return router
 }
 
