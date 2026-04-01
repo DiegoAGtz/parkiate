@@ -42,6 +42,7 @@ func AuthMiddleware(validator *infrastructure.TokenValidator, provisionUC *appli
 		}
 
 		c.Set("driver_id", driver.ID)
+		c.Set("roles", claims.Roles)
 		c.Next()
 	}
 }
