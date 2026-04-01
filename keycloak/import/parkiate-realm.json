@@ -1,0 +1,30 @@
+{
+  "realm": "parkiate",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      { "name": "admin" },
+      { "name": "manager" },
+      { "name": "driver" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "parkiate-api",
+      "bearerOnly": true,
+      "enabled": true
+    },
+    {
+      "clientId": "parkiate-flutter",
+      "publicClient": true,
+      "redirectUris": ["com.parkiate.app://*"],
+      "enabled": true
+    }
+  ],
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "auth@parkiate.com"
+  },
+  "browserFlow": "browser-otp-flow"
+}
