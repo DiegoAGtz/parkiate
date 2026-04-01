@@ -19,6 +19,7 @@ type TokenClaims struct {
 	ExternalAuthID string
 	Email          string
 	Name           string
+	Roles          []string
 }
 
 // TokenValidator validates JWTs issued by an external auth provider using JWKS.
@@ -76,9 +77,21 @@ func (v *TokenValidator) ValidateToken(tokenStr string) (*TokenClaims, error) {
 	email, _ := claims["email"].(string)
 	name, _ := claims["name"].(string)
 
+	roles := []string{}
+	if realmAccess, ok := claims["realm_access"].(map[string]interface{}); ok {
+		if r, ok := realmAccess["roles"].([]interface{}); ok {
+			for _, role := range r {
+				if rs, ok := role.(string); ok {
+					roles = append(roles, rs)
+				}
+			}
+		}
+	}
+
 	return &TokenClaims{
 		ExternalAuthID: sub,
 		Email:          email,
 		Name:           name,
+		Roles:          roles,
 	}, nil
 }
