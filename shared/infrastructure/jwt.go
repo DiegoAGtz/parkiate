@@ -45,7 +45,7 @@ func NewTokenValidator(ctx context.Context, jwksURL, issuer, audience string) (*
 }
 
 // ValidateToken parses and validates a JWT, returning the extracted claims.
-func (v *TokenValidator) ValidateToken(tokenStr string) (*TokenClaims, error) {
+func (v *TokenValidator) ValidateToken(ctx context.Context, tokenStr string) (*TokenClaims, error) {
 	opts := []jwt.ParserOption{
 		jwt.WithValidMethods([]string{"RS256", "ES256"}),
 	}
@@ -56,7 +56,7 @@ func (v *TokenValidator) ValidateToken(tokenStr string) (*TokenClaims, error) {
 		opts = append(opts, jwt.WithAudience(v.audience))
 	}
 
-	token, err := jwt.Parse(tokenStr, v.jwks.KeyfuncCtx(context.Background()), opts...)
+	token, err := jwt.Parse(tokenStr, v.jwks.KeyfuncCtx(ctx), opts...)
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
 			return nil, ErrExpiredToken

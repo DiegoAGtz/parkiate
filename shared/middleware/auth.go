@@ -25,7 +25,7 @@ func AuthMiddleware(validator *infrastructure.TokenValidator, provisionUC *appli
 			return
 		}
 
-		claims, err := validator.ValidateToken(parts[1])
+		claims, err := validator.ValidateToken(c.Request.Context(), parts[1])
 		if err != nil {
 			c.AbortWithStatusJSON(http.StatusUnauthorized, gin.H{"error": "Invalid or expired token"})
 			return
