@@ -191,6 +191,14 @@ func setupRouter(
 		c.JSON(http.StatusOK, gin.H{"message": "Welcome, Administrator"})
 	})
 
+	// Manager-only routes (future):
+	// manager := protected.Group("/")
+	// manager.Use(middleware.RequireRole("manager"))
+	// - POST /parkings           → create a new parking facility
+	// - PATCH /parkings/:id      → update own parking facility
+	// - DELETE /parkings/:id     → deactivate own parking facility
+	// - GET /parkings/:id/revenue → view revenue for own parking
+
 	return router
 }
 
