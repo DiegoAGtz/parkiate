@@ -1,30 +1,102 @@
 {
+  "id": "parkiate",
   "realm": "parkiate",
   "enabled": true,
   "roles": {
     "realm": [
-      { "name": "admin" },
-      { "name": "manager" },
-      { "name": "driver" }
+      { "name": "admin", "description": "System-wide configuration and platform management" },
+      { "name": "manager", "description": "Manages own parking facilities, spots, and revenue" },
+      { "name": "driver", "description": "Discovers parkings, books spots, manages profile" }
     ]
   },
+  "defaultRoles": ["driver"],
   "clients": [
     {
       "clientId": "parkiate-api",
       "bearerOnly": true,
-      "enabled": true
+      "enabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "audience-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "parkiate-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     },
     {
       "clientId": "parkiate-flutter",
       "publicClient": true,
+      "enabled": true,
       "redirectUris": ["com.parkiate.app://*"],
-      "enabled": true
+      "webOrigins": ["*"],
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "realm-roles-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "parkiate-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "parkiate-angular",
+      "publicClient": true,
+      "enabled": true,
+      "redirectUris": ["http://localhost:4200/*"],
+      "webOrigins": ["http://localhost:4200"],
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "realm-roles-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-realm-role-mapper",
+          "config": {
+            "claim.name": "realm_access.roles",
+            "jsonType.label": "String",
+            "multivalued": "true",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        },
+        {
+          "name": "audience-mapper",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "parkiate-api",
+            "id.token.claim": "false",
+            "access.token.claim": "true"
+          }
+        }
+      ]
     }
-  ],
-  "smtpServer": {
-    "host": "mailpit",
-    "port": "1025",
-    "from": "auth@parkiate.com"
-  },
-  "browserFlow": "browser-otp-flow"
+  ]
 }
