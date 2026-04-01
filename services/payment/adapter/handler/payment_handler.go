@@ -5,15 +5,8 @@ import (
 	"net/http"
 
 	"github.com/diegoagtz/parking/services/payment/application"
-	"github.com/diegoagtz/parking/services/payment/domain"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
-)
-
-// Ensure domain types are importable for Swagger documentation.
-var (
-	_ *domain.PaymentMethod
-	_ *domain.Payment
 )
 
 type PaymentHandler struct {
@@ -42,11 +35,11 @@ func NewPaymentHandler(
 // @Tags         Payments
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {array}   domain.PaymentMethod
+// @Success      200  {array}   handler.PaymentMethodResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /payments/methods [get]
 func (h *PaymentHandler) ListMethods(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	methods, err := h.listMethodsUC.Execute(c.Request.Context(), userID)
 	if err != nil {
@@ -55,7 +48,11 @@ func (h *PaymentHandler) ListMethods(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, methods)
+	resp := make([]PaymentMethodResponse, len(methods))
+	for i, m := range methods {
+		resp[i] = toPaymentMethodResponse(m)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // CreateMethod godoc
@@ -65,12 +62,12 @@ func (h *PaymentHandler) ListMethods(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body body      application.CreatePaymentMethodInput true "Payment method data"
-// @Success      201  {object}  domain.PaymentMethod
+// @Success      201  {object}  handler.PaymentMethodResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /payments/methods [post]
 func (h *PaymentHandler) CreateMethod(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	var input application.CreatePaymentMethodInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -85,7 +82,7 @@ func (h *PaymentHandler) CreateMethod(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, method)
+	c.JSON(http.StatusCreated, toPaymentMethodResponse(method))
 }
 
 // DeleteMethod godoc
@@ -101,7 +98,7 @@ func (h *PaymentHandler) CreateMethod(c *gin.Context) {
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /payments/methods/{id} [delete]
 func (h *PaymentHandler) DeleteMethod(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	idStr := c.Param("id")
 	methodID, err := uuid.Parse(idStr)
@@ -133,13 +130,13 @@ func (h *PaymentHandler) DeleteMethod(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body body      application.ChargePaymentInput true "Payment data"
-// @Success      201  {object}  domain.Payment
+// @Success      201  {object}  handler.PaymentResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      403  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /payments/charge [post]
 func (h *PaymentHandler) Charge(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	var input application.ChargePaymentInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -158,11 +155,11 @@ func (h *PaymentHandler) Charge(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, payment)
+	c.JSON(http.StatusCreated, toPaymentResponse(payment))
 }
 
-func mustUserID(c *gin.Context) uuid.UUID {
-	return c.MustGet("user_id").(uuid.UUID)
+func mustDriverID(c *gin.Context) uuid.UUID {
+	return c.MustGet("driver_id").(uuid.UUID)
 }
 
 func errResp(code, message string) gin.H {

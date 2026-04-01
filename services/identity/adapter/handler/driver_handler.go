@@ -39,12 +39,12 @@ func NewDriverHandler(
 // @Tags         Drivers
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {object}  identity_domain.Driver
+// @Success      200  {object}  handler.DriverResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /drivers/me [get]
 func (h *DriverHandler) Me(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	driver, err := h.getMeUC.Execute(c.Request.Context(), userID)
 	if err != nil {
@@ -57,7 +57,7 @@ func (h *DriverHandler) Me(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, driver)
+	c.JSON(http.StatusOK, toDriverResponse(driver))
 }
 
 // UpdateProfile godoc
@@ -67,12 +67,12 @@ func (h *DriverHandler) Me(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body body      application.UpdateDriverProfileInput true "Fields to update"
-// @Success      200  {object}  identity_domain.Driver
+// @Success      200  {object}  handler.DriverResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /drivers/me [patch]
 func (h *DriverHandler) UpdateProfile(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	var input application.UpdateDriverProfileInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -87,7 +87,7 @@ func (h *DriverHandler) UpdateProfile(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, driver)
+	c.JSON(http.StatusOK, toDriverResponse(driver))
 }
 
 // ListVehicles godoc
@@ -95,11 +95,11 @@ func (h *DriverHandler) UpdateProfile(c *gin.Context) {
 // @Tags         Drivers
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {array}   identity_domain.Plate
+// @Success      200  {array}   handler.PlateResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /drivers/me/vehicles [get]
 func (h *DriverHandler) ListVehicles(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	plates, err := h.listVehiclesUC.Execute(c.Request.Context(), userID)
 	if err != nil {
@@ -108,7 +108,11 @@ func (h *DriverHandler) ListVehicles(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, plates)
+	resp := make([]PlateResponse, len(plates))
+	for i, p := range plates {
+		resp[i] = toPlateResponse(p)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // CreateVehicle godoc
@@ -118,13 +122,13 @@ func (h *DriverHandler) ListVehicles(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body body      application.CreateVehicleInput true "Vehicle data"
-// @Success      201  {object}  identity_domain.Plate
+// @Success      201  {object}  handler.PlateResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      409  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /drivers/me/vehicles [post]
 func (h *DriverHandler) CreateVehicle(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	var input application.CreateVehicleInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -143,7 +147,7 @@ func (h *DriverHandler) CreateVehicle(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, plate)
+	c.JSON(http.StatusCreated, toPlateResponse(plate))
 }
 
 // DeleteVehicle godoc
@@ -156,7 +160,7 @@ func (h *DriverHandler) CreateVehicle(c *gin.Context) {
 // @Failure      500   {object} api.ErrorResponse
 // @Router       /drivers/me/vehicles/{plate} [delete]
 func (h *DriverHandler) DeleteVehicle(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 	plateNumber := c.Param("plate")
 
 	if err := h.deleteVehicleUC.Execute(c.Request.Context(), userID, plateNumber); err != nil {
@@ -168,8 +172,12 @@ func (h *DriverHandler) DeleteVehicle(c *gin.Context) {
 	c.JSON(http.StatusNoContent, nil)
 }
 
-// mustUserID extracts the authenticated user UUID from Gin context.
+// mustDriverID extracts the authenticated driver UUID from Gin context.
 // Panics only if the auth middleware is missing (programming error).
-func mustUserID(c *gin.Context) uuid.UUID {
-	return c.MustGet("user_id").(uuid.UUID)
+func mustDriverID(c *gin.Context) uuid.UUID {
+	return c.MustGet("driver_id").(uuid.UUID)
+}
+
+func errorResponse(code, message string) gin.H {
+	return gin.H{"error": gin.H{"code": code, "message": message}}
 }

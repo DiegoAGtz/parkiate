@@ -11,7 +11,7 @@ import (
 
 func TestCreateRatingUseCase_Execute(t *testing.T) {
 	reservationID := uuid.New()
-	userID := uuid.New()
+	driverID := uuid.New()
 	desc := "Great spot!"
 
 	validInput := CreateRatingInput{
@@ -63,7 +63,7 @@ func TestCreateRatingUseCase_Execute(t *testing.T) {
 			name:  "already submitted",
 			input: validInput,
 			repo: &stubParkingRepo{
-				findRatingByReservationAndUser: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.Rating, error) {
+				findRatingByReservationAndDriverFn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.Rating, error) {
 					return &domain.Rating{}, nil
 				},
 			},
@@ -75,7 +75,7 @@ func TestCreateRatingUseCase_Execute(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			uc := NewCreateRatingUseCase(tt.repo, tt.verifier)
-			rating, err := uc.Execute(context.Background(), reservationID, userID, tt.input)
+			rating, err := uc.Execute(context.Background(), reservationID, driverID, tt.input)
 
 			if tt.wantErr != nil {
 				if err == nil {
@@ -94,8 +94,8 @@ func TestCreateRatingUseCase_Execute(t *testing.T) {
 				if rating == nil {
 					t.Fatal("expected rating, got nil")
 				}
-				if rating.UserID != userID {
-					t.Errorf("expected userID %v, got %v", userID, rating.UserID)
+				if rating.DriverID != driverID {
+					t.Errorf("expected driverID %v, got %v", driverID, rating.DriverID)
 				}
 				if rating.ReservationID != reservationID {
 					t.Errorf("expected reservationID %v, got %v", reservationID, rating.ReservationID)

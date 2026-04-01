@@ -19,7 +19,7 @@ type ParkingRepository interface {
 	FindAmenitiesByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*Amenity, error)
 	FindTimetableByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*TimetableEntry, error)
 	FindRatingsByParkingID(ctx context.Context, parkingID uuid.UUID) ([]*Rating, error)
-	FindRatingByReservationAndUser(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID) (*Rating, error)
+	FindRatingByReservationAndDriver(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID) (*Rating, error)
 	CreateRating(ctx context.Context, rating *Rating) error
 }
 
@@ -38,9 +38,9 @@ type ListParams struct {
 }
 
 type PagedResult[T any] struct {
-	Data       []T `json:"data"`
-	Page       int `json:"page"`
-	Limit      int `json:"limit"`
-	Total      int `json:"total"`
-	TotalPages int `json:"total_pages"`
+	Data       []T
+	Page       int
+	Limit      int
+	Total      int
+	TotalPages int
 }

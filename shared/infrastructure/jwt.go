@@ -1,12 +1,12 @@
 package infrastructure
 
 import (
+	"context"
 	"errors"
 	"fmt"
-	"time"
 
+	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
-	"github.com/google/uuid"
 )
 
 var (
@@ -14,49 +14,71 @@ var (
 	ErrExpiredToken = errors.New("expired token")
 )
 
-type JWTProvider struct {
-	secret string
+// TokenClaims holds the identity information extracted from an external auth provider's JWT.
+type TokenClaims struct {
+	ExternalAuthID string
+	Email          string
+	Name           string
 }
 
-func NewJWTProvider(secret string) *JWTProvider {
-	return &JWTProvider{
-		secret: secret,
+// TokenValidator validates JWTs issued by an external auth provider using JWKS.
+type TokenValidator struct {
+	jwks     keyfunc.Keyfunc
+	issuer   string
+	audience string
+}
+
+// NewTokenValidator creates a validator that fetches the provider's JWKS keys.
+// issuer and audience are optional — pass empty strings to skip those checks.
+// The provided context controls the JWKS background refresh lifecycle.
+func NewTokenValidator(ctx context.Context, jwksURL, issuer, audience string) (*TokenValidator, error) {
+	jwks, err := keyfunc.NewDefaultCtx(ctx, []string{jwksURL})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create JWKS keyfunc: %w", err)
 	}
+	return &TokenValidator{
+		jwks:     jwks,
+		issuer:   issuer,
+		audience: audience,
+	}, nil
 }
 
-func (p *JWTProvider) GenerateToken(userID uuid.UUID) (string, error) {
-	claims := jwt.MapClaims{
-		"user_id": userID.String(),
-		"exp":     time.Now().Add(time.Hour * 24).Unix(),
-		"iat":     time.Now().Unix(),
+// ValidateToken parses and validates a JWT, returning the extracted claims.
+func (v *TokenValidator) ValidateToken(tokenStr string) (*TokenClaims, error) {
+	opts := []jwt.ParserOption{
+		jwt.WithValidMethods([]string{"RS256", "ES256"}),
+	}
+	if v.issuer != "" {
+		opts = append(opts, jwt.WithIssuer(v.issuer))
+	}
+	if v.audience != "" {
+		opts = append(opts, jwt.WithAudience(v.audience))
 	}
 
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString([]byte(p.secret))
-}
-
-func (p *JWTProvider) ValidateToken(tokenStr string) (uuid.UUID, error) {
-	token, err := jwt.Parse(tokenStr, func(t *jwt.Token) (interface{}, error) {
-		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method: %v", t.Header["alg"])
-		}
-		return []byte(p.secret), nil
-	})
-
+	token, err := jwt.Parse(tokenStr, v.jwks.KeyfuncCtx(context.Background()), opts...)
 	if err != nil {
 		if errors.Is(err, jwt.ErrTokenExpired) {
-			return uuid.Nil, ErrExpiredToken
+			return nil, ErrExpiredToken
 		}
-		return uuid.Nil, ErrInvalidToken
+		return nil, fmt.Errorf("%w: %v", ErrInvalidToken, err)
 	}
 
-	if claims, ok := token.Claims.(jwt.MapClaims); ok && token.Valid {
-		userIDStr, ok := claims["user_id"].(string)
-		if !ok {
-			return uuid.Nil, ErrInvalidToken
-		}
-		return uuid.Parse(userIDStr)
+	claims, ok := token.Claims.(jwt.MapClaims)
+	if !ok || !token.Valid {
+		return nil, ErrInvalidToken
 	}
 
-	return uuid.Nil, ErrInvalidToken
+	sub, _ := claims.GetSubject()
+	if sub == "" {
+		return nil, fmt.Errorf("%w: missing sub claim", ErrInvalidToken)
+	}
+
+	email, _ := claims["email"].(string)
+	name, _ := claims["name"].(string)
+
+	return &TokenClaims{
+		ExternalAuthID: sub,
+		Email:          email,
+		Name:           name,
+	}, nil
 }

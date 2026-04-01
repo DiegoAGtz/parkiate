@@ -178,14 +178,14 @@ func (q *Queries) CreateParkingSpotDetail(ctx context.Context, arg CreateParking
 
 const createRating = `-- name: CreateRating :one
 INSERT INTO ratings (
-    user_id, reservation_id, description, rating
+    driver_id, reservation_id, description, rating
 ) VALUES (
     $1, $2, $3, $4
-) RETURNING id, user_id, reservation_id, description, rating, created_at
+) RETURNING id, driver_id, reservation_id, description, rating, created_at
 `
 
 type CreateRatingParams struct {
-	UserID        pgtype.UUID
+	DriverID      pgtype.UUID
 	ReservationID pgtype.UUID
 	Description   pgtype.Text
 	Rating        int32
@@ -193,7 +193,7 @@ type CreateRatingParams struct {
 
 func (q *Queries) CreateRating(ctx context.Context, arg CreateRatingParams) (Rating, error) {
 	row := q.db.QueryRow(ctx, createRating,
-		arg.UserID,
+		arg.DriverID,
 		arg.ReservationID,
 		arg.Description,
 		arg.Rating,
@@ -201,7 +201,7 @@ func (q *Queries) CreateRating(ctx context.Context, arg CreateRatingParams) (Rat
 	var i Rating
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
+		&i.DriverID,
 		&i.ReservationID,
 		&i.Description,
 		&i.Rating,
@@ -291,25 +291,25 @@ func (q *Queries) GetParkingByID(ctx context.Context, id pgtype.UUID) (GetParkin
 	return i, err
 }
 
-const getRatingByReservationIDAndUserID = `-- name: GetRatingByReservationIDAndUserID :one
-SELECT r.id, r.user_id, r.reservation_id, r.description, r.rating, r.created_at
+const getRatingByReservationIDAndDriverID = `-- name: GetRatingByReservationIDAndDriverID :one
+SELECT r.id, r.driver_id, r.reservation_id, r.description, r.rating, r.created_at
 FROM ratings r
 WHERE r.reservation_id = $1
-AND r.user_id = $2
+AND r.driver_id = $2
 LIMIT 1
 `
 
-type GetRatingByReservationIDAndUserIDParams struct {
+type GetRatingByReservationIDAndDriverIDParams struct {
 	ReservationID pgtype.UUID
-	UserID        pgtype.UUID
+	DriverID      pgtype.UUID
 }
 
-func (q *Queries) GetRatingByReservationIDAndUserID(ctx context.Context, arg GetRatingByReservationIDAndUserIDParams) (Rating, error) {
-	row := q.db.QueryRow(ctx, getRatingByReservationIDAndUserID, arg.ReservationID, arg.UserID)
+func (q *Queries) GetRatingByReservationIDAndDriverID(ctx context.Context, arg GetRatingByReservationIDAndDriverIDParams) (Rating, error) {
+	row := q.db.QueryRow(ctx, getRatingByReservationIDAndDriverID, arg.ReservationID, arg.DriverID)
 	var i Rating
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
+		&i.DriverID,
 		&i.ReservationID,
 		&i.Description,
 		&i.Rating,
@@ -319,9 +319,9 @@ func (q *Queries) GetRatingByReservationIDAndUserID(ctx context.Context, arg Get
 }
 
 const getRatingsByParkingID = `-- name: GetRatingsByParkingID :many
-SELECT r.id, r.user_id, r.reservation_id, r.description, r.rating, r.created_at, u.name as user_name
+SELECT r.id, r.driver_id, r.reservation_id, r.description, r.rating, r.created_at, d.name as driver_name
 FROM ratings r
-JOIN users u ON r.user_id = u.id
+JOIN drivers d ON r.driver_id = d.id
 JOIN reservations res ON r.reservation_id = res.id
 JOIN parking_spots ps ON res.parking_spot_id = ps.id
 WHERE ps.parking_id = $1
@@ -330,12 +330,12 @@ ORDER BY r.created_at DESC
 
 type GetRatingsByParkingIDRow struct {
 	ID            pgtype.UUID
-	UserID        pgtype.UUID
+	DriverID      pgtype.UUID
 	ReservationID pgtype.UUID
 	Description   pgtype.Text
 	Rating        int32
 	CreatedAt     pgtype.Timestamptz
-	UserName      string
+	DriverName    string
 }
 
 func (q *Queries) GetRatingsByParkingID(ctx context.Context, parkingID pgtype.UUID) ([]GetRatingsByParkingIDRow, error) {
@@ -349,12 +349,12 @@ func (q *Queries) GetRatingsByParkingID(ctx context.Context, parkingID pgtype.UU
 		var i GetRatingsByParkingIDRow
 		if err := rows.Scan(
 			&i.ID,
-			&i.UserID,
+			&i.DriverID,
 			&i.ReservationID,
 			&i.Description,
 			&i.Rating,
 			&i.CreatedAt,
-			&i.UserName,
+			&i.DriverName,
 		); err != nil {
 			return nil, err
 		}

@@ -44,8 +44,8 @@ func NewGetRatingUseCase(repo domain.ParkingRepository) *GetRatingUseCase {
 	return &GetRatingUseCase{repo: repo}
 }
 
-func (uc *GetRatingUseCase) Execute(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID) (*domain.Rating, error) {
-	rating, err := uc.repo.FindRatingByReservationAndUser(ctx, reservationID, userID)
+func (uc *GetRatingUseCase) Execute(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID) (*domain.Rating, error) {
+	rating, err := uc.repo.FindRatingByReservationAndDriver(ctx, reservationID, driverID)
 	if err != nil {
 		return nil, fmt.Errorf("get rating: %w", err)
 	}
@@ -61,8 +61,8 @@ func NewCreateRatingUseCase(repo domain.ParkingRepository, reservationVerifier d
 	return &CreateRatingUseCase{repo: repo, reservationVerifier: reservationVerifier}
 }
 
-func (uc *CreateRatingUseCase) Execute(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID, input CreateRatingInput) (*domain.Rating, error) {
-	if err := uc.reservationVerifier.VerifyOwnership(ctx, reservationID, userID); err != nil {
+func (uc *CreateRatingUseCase) Execute(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID, input CreateRatingInput) (*domain.Rating, error) {
+	if err := uc.reservationVerifier.VerifyOwnership(ctx, reservationID, driverID); err != nil {
 		return nil, ErrReservationNotOwned
 	}
 
@@ -70,14 +70,14 @@ func (uc *CreateRatingUseCase) Execute(ctx context.Context, reservationID uuid.U
 		return nil, ErrRatingInvalidRange
 	}
 
-	existing, err := uc.repo.FindRatingByReservationAndUser(ctx, reservationID, userID)
+	existing, err := uc.repo.FindRatingByReservationAndDriver(ctx, reservationID, driverID)
 	if err == nil && existing != nil {
 		return nil, ErrRatingAlreadySubmitted
 	}
 
 	rating := &domain.Rating{
 		ID:            uuid.New(),
-		UserID:        userID,
+		DriverID:      driverID,
 		ReservationID: reservationID,
 		Description:   input.Description,
 		Rating:        input.Rating,

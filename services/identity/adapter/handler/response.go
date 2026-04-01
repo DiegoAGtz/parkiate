@@ -3,7 +3,6 @@ package handler
 import (
 	"time"
 
-	"github.com/diegoagtz/parking/services/identity/application"
 	identity_domain "github.com/diegoagtz/parking/services/identity/domain"
 	"github.com/google/uuid"
 )
@@ -24,17 +23,6 @@ type PlateResponse struct {
 	IsDefault   bool      `json:"isDefault"`
 }
 
-type AuthResponse struct {
-	Token        string         `json:"token"`
-	RefreshToken string         `json:"refreshToken"`
-	Driver       DriverResponse `json:"driver"`
-}
-
-type RefreshTokenResponse struct {
-	AccessToken  string `json:"accessToken"`
-	RefreshToken string `json:"refreshToken"`
-}
-
 func toDriverResponse(d *identity_domain.Driver) DriverResponse {
 	return DriverResponse{
 		ID:                   d.ID,
@@ -52,20 +40,5 @@ func toPlateResponse(p *identity_domain.Plate) PlateResponse {
 		ID:          p.ID,
 		PlateNumber: p.PlateNumber,
 		IsDefault:   p.IsDefault,
-	}
-}
-
-func toAuthResponse(o *application.LoginOutput) AuthResponse {
-	return AuthResponse{
-		Token:        o.Token,
-		RefreshToken: o.RefreshToken,
-		Driver:       toDriverResponse(o.Driver),
-	}
-}
-
-func toRefreshTokenResponse(o *application.RefreshTokenOutput) RefreshTokenResponse {
-	return RefreshTokenResponse{
-		AccessToken:  o.AccessToken,
-		RefreshToken: o.RefreshToken,
 	}
 }

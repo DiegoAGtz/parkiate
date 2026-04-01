@@ -56,15 +56,22 @@ func main() {
 	pool, queries := mustInitDB(cfg, logger)
 	defer pool.Close()
 
-	jwtProvider := infrastructure.NewJWTProvider(cfg.JWTSecret)
+	ctx := context.Background()
+	tokenValidator, err := infrastructure.NewTokenValidator(ctx, cfg.AuthJWKSURL, cfg.AuthIssuer, cfg.AuthAudience)
+	if err != nil {
+		logger.Fatalf("failed to create token validator: %v", err)
+	}
 
-	authHandler, driverHandler := buildIdentityHandlers(queries, jwtProvider)
+	driverRepo := identity_repo.NewPostgresDriverRepository(queries)
+	provisionUC := identity_app.NewProvisionDriverUseCase(driverRepo)
+
+	driverHandler := buildIdentityHandlers(queries, driverRepo)
 	reservationRepo := booking_repo.NewPostgresReservationRepository(queries)
 	parkingRepo, parkingHandler := buildParkingHandlers(queries, reservationRepo)
 	reservationHandler := buildBookingHandlers(queries, parkingRepo, reservationRepo)
 	paymentHandler := buildPaymentHandlers(queries, reservationRepo)
 
-	router := setupRouter(cfg, jwtProvider, authHandler, driverHandler, parkingHandler, reservationHandler, paymentHandler)
+	router := setupRouter(cfg, tokenValidator, provisionUC, driverHandler, parkingHandler, reservationHandler, paymentHandler)
 
 	addr := fmt.Sprintf(":%d", cfg.AppPort)
 	logger.Infof("server listening on %s", addr)
@@ -91,17 +98,8 @@ func mustInitDB(cfg *infrastructure.Config, logger *infrastructure.Logger) (*pgx
 	return pool, db.New(pool)
 }
 
-func buildIdentityHandlers(queries *db.Queries, jwtProvider *infrastructure.JWTProvider) (*identity_handler.AuthHandler, *identity_handler.DriverHandler) {
-	userRepo := identity_repo.NewPostgresUserRepository(queries)
-	driverRepo := identity_repo.NewPostgresDriverRepository(queries)
+func buildIdentityHandlers(queries *db.Queries, driverRepo *identity_repo.PostgresDriverRepository) *identity_handler.DriverHandler {
 	plateRepo := identity_repo.NewPostgresPlateRepository(queries)
-
-	signInUC := identity_app.NewLoginUseCase(userRepo, driverRepo, jwtProvider)
-	signUpUC := identity_app.NewSignupUseCase(userRepo, driverRepo, jwtProvider)
-	googleSignInUC := identity_app.NewGoogleSignInUseCase()
-	appleSignInUC := identity_app.NewAppleSignInUseCase()
-	refreshTokenUC := identity_app.NewRefreshTokenUseCase(jwtProvider)
-	signOutUC := identity_app.NewSignOutUseCase()
 
 	getMeUC := identity_app.NewGetMeUseCase(driverRepo)
 	updateProfileUC := identity_app.NewUpdateDriverProfileUseCase(driverRepo)
@@ -109,9 +107,7 @@ func buildIdentityHandlers(queries *db.Queries, jwtProvider *infrastructure.JWTP
 	createVehicleUC := identity_app.NewCreateVehicleUseCase(plateRepo)
 	deleteVehicleUC := identity_app.NewDeleteVehicleUseCase(plateRepo)
 
-	auth := identity_handler.NewAuthHandler(signInUC, signUpUC, googleSignInUC, appleSignInUC, refreshTokenUC, signOutUC)
-	driver := identity_handler.NewDriverHandler(getMeUC, updateProfileUC, listVehiclesUC, createVehicleUC, deleteVehicleUC)
-	return auth, driver
+	return identity_handler.NewDriverHandler(getMeUC, updateProfileUC, listVehiclesUC, createVehicleUC, deleteVehicleUC)
 }
 
 func buildParkingHandlers(queries *db.Queries, reservationRepo booking_domain.ReservationRepository) (parking_domain.ParkingRepository, *parking_handler.ParkingHandler) {
@@ -157,8 +153,8 @@ func buildPaymentHandlers(queries *db.Queries, reservationRepo booking_domain.Re
 
 func setupRouter(
 	cfg *infrastructure.Config,
-	jwtProvider *infrastructure.JWTProvider,
-	authHandler *identity_handler.AuthHandler,
+	tokenValidator *infrastructure.TokenValidator,
+	provisionUC *identity_app.ProvisionDriverUseCase,
 	driverHandler *identity_handler.DriverHandler,
 	parkingHandler *parking_handler.ParkingHandler,
 	reservationHandler *booking_handler.ReservationHandler,
@@ -176,26 +172,15 @@ func setupRouter(
 		c.JSON(http.StatusOK, gin.H{"status": "ok"})
 	})
 
-	registerAuthRoutes(api, authHandler)
 	registerParkingRoutes(api, parkingHandler)
 
 	protected := api.Group("/")
-	protected.Use(middleware.AuthMiddleware(jwtProvider))
-	registerProtectedAuthRoutes(protected, authHandler)
+	protected.Use(middleware.AuthMiddleware(tokenValidator, provisionUC))
 	registerDriverRoutes(protected, driverHandler)
 	registerReservationRoutes(protected, reservationHandler, parkingHandler)
 	registerPaymentRoutes(protected, paymentHandler)
 
 	return router
-}
-
-func registerAuthRoutes(rg *gin.RouterGroup, h *identity_handler.AuthHandler) {
-	auth := rg.Group("/auth")
-	auth.POST("/signin/email", h.SignIn)
-	auth.POST("/signin/google", h.GoogleSignIn)
-	auth.POST("/signin/apple", h.AppleSignIn)
-	auth.POST("/signup/email", h.SignUp)
-	auth.POST("/refresh", h.RefreshToken)
 }
 
 func registerParkingRoutes(rg *gin.RouterGroup, h *parking_handler.ParkingHandler) {
@@ -207,10 +192,6 @@ func registerParkingRoutes(rg *gin.RouterGroup, h *parking_handler.ParkingHandle
 	parkings.GET("/:parkingId/amenities", h.GetAmenities)
 	parkings.GET("/:parkingId/timetable", h.GetTimetable)
 	parkings.GET("/:parkingId/ratings", h.ListRatings)
-}
-
-func registerProtectedAuthRoutes(rg *gin.RouterGroup, h *identity_handler.AuthHandler) {
-	rg.POST("/auth/signout", h.SignOut)
 }
 
 func registerDriverRoutes(rg *gin.RouterGroup, h *identity_handler.DriverHandler) {

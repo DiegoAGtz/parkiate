@@ -13,10 +13,10 @@ import (
 var ErrReservationNotConfirmed = errors.New("only confirmed reservations can be ended")
 
 type EndReservationOutput struct {
-	ID         uuid.UUID                `json:"id"`
-	Status     domain.ReservationStatus `json:"status"`
-	CheckOut   time.Time                `json:"checkOut"`
-	TotalPrice string                   `json:"totalPrice"`
+	ID         uuid.UUID
+	Status     domain.ReservationStatus
+	CheckOut   time.Time
+	TotalPrice string
 }
 
 type EndReservationUseCase struct {

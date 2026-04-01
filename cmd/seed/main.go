@@ -10,7 +10,6 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/shopspring/decimal"
-	"golang.org/x/crypto/bcrypt"
 )
 
 func main() {
@@ -55,38 +54,28 @@ func main() {
 		Price:       decimal.NewFromFloat(3.00),
 	})
 
-	fmt.Println("  - Seeding users and drivers...")
-	hashedPassword, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.DefaultCost)
+	fmt.Println("  - Seeding drivers...")
 
-	users := []struct {
-		name  string
-		email string
+	drivers := []struct {
+		externalAuthID string
+		name           string
+		email          string
 	}{
-		{"Diego Aguilar", "diego@parkiate.com"},
-		{"Carlos Ramírez", "carlos@example.com"},
-		{"Valentina Torres", "valentina@example.com"},
-		{"Miguel Hernández", "miguel@example.com"},
+		{"seed-diego-001", "Diego Aguilar", "diego@parkiate.com"},
+		{"seed-carlos-002", "Carlos Ramírez", "carlos@example.com"},
+		{"seed-valentina-003", "Valentina Torres", "valentina@example.com"},
+		{"seed-miguel-004", "Miguel Hernández", "miguel@example.com"},
 	}
 
-	for _, u := range users {
-		user, err := queries.CreateUser(ctx, db.CreateUserParams{
-			Name:         u.name,
-			Email:        u.email,
-			PasswordHash: string(hashedPassword),
-		})
-		if err != nil {
-			fmt.Printf("    Warning: user %s might already exist\n", u.email)
-			continue
-		}
-
-		_, err = queries.CreateDriver(ctx, db.CreateDriverParams{
-			UserID:               user.ID,
-			Name:                 user.Name,
-			Email:                user.Email,
+	for _, d := range drivers {
+		_, err := queries.CreateDriver(ctx, db.CreateDriverParams{
+			ExternalAuthID:       d.externalAuthID,
+			Name:                 d.name,
+			Email:                d.email,
 			NotificationsEnabled: true,
 		})
 		if err != nil {
-			fmt.Printf("    Error creating driver profile for %s: %v\n", u.email, err)
+			fmt.Printf("    Warning: driver %s might already exist\n", d.email)
 		}
 	}
 

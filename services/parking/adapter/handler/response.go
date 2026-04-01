@@ -56,8 +56,8 @@ type AmenityResponse struct {
 
 type RatingResponse struct {
 	ID            uuid.UUID `json:"id"`
-	UserID        uuid.UUID `json:"userId"`
-	UserName      string    `json:"userName"`
+	DriverID      uuid.UUID `json:"driverId"`
+	DriverName    string    `json:"driverName"`
 	ReservationID uuid.UUID `json:"reservationId"`
 	Description   *string   `json:"description,omitempty"`
 	Rating        int       `json:"rating"`
@@ -134,8 +134,8 @@ func toAmenityResponse(a *domain.Amenity) AmenityResponse {
 func toRatingResponse(r *domain.Rating) RatingResponse {
 	return RatingResponse{
 		ID:            r.ID,
-		UserID:        r.UserID,
-		UserName:      r.UserName,
+		DriverID:      r.DriverID,
+		DriverName:    r.DriverName,
 		ReservationID: r.ReservationID,
 		Description:   r.Description,
 		Rating:        r.Rating,

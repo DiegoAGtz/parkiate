@@ -18,8 +18,8 @@ func NewGetMeUseCase(driverRepo domain.DriverRepository) *GetMeUseCase {
 	}
 }
 
-func (uc *GetMeUseCase) Execute(ctx context.Context, userID uuid.UUID) (*domain.Driver, error) {
-	driver, err := uc.driverRepo.FindByUserID(ctx, userID)
+func (uc *GetMeUseCase) Execute(ctx context.Context, driverID uuid.UUID) (*domain.Driver, error) {
+	driver, err := uc.driverRepo.FindByID(ctx, driverID)
 	if err != nil {
 		return nil, fmt.Errorf("get driver profile: %w", err)
 	}

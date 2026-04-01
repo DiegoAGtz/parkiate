@@ -13,14 +13,14 @@ import (
 
 const createDriver = `-- name: CreateDriver :one
 INSERT INTO drivers (
-    user_id, name, email, phone, notifications_enabled
+    external_auth_id, name, email, phone, notifications_enabled
 ) VALUES (
     $1, $2, $3, $4, $5
-) RETURNING id, user_id, name, email, phone, notifications_enabled, created_at, updated_at
+) RETURNING id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id
 `
 
 type CreateDriverParams struct {
-	UserID               pgtype.UUID
+	ExternalAuthID       string
 	Name                 string
 	Email                string
 	Phone                pgtype.Text
@@ -29,7 +29,7 @@ type CreateDriverParams struct {
 
 func (q *Queries) CreateDriver(ctx context.Context, arg CreateDriverParams) (Driver, error) {
 	row := q.db.QueryRow(ctx, createDriver,
-		arg.UserID,
+		arg.ExternalAuthID,
 		arg.Name,
 		arg.Email,
 		arg.Phone,
@@ -38,19 +38,40 @@ func (q *Queries) CreateDriver(ctx context.Context, arg CreateDriverParams) (Dri
 	var i Driver
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ExternalAuthID,
+	)
+	return i, err
+}
+
+const getDriverByExternalAuthID = `-- name: GetDriverByExternalAuthID :one
+SELECT id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id FROM drivers
+WHERE external_auth_id = $1 LIMIT 1
+`
+
+func (q *Queries) GetDriverByExternalAuthID(ctx context.Context, externalAuthID string) (Driver, error) {
+	row := q.db.QueryRow(ctx, getDriverByExternalAuthID, externalAuthID)
+	var i Driver
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Email,
+		&i.Phone,
+		&i.NotificationsEnabled,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getDriverByID = `-- name: GetDriverByID :one
-SELECT id, user_id, name, email, phone, notifications_enabled, created_at, updated_at FROM drivers
+SELECT id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id FROM drivers
 WHERE id = $1 LIMIT 1
 `
 
@@ -59,34 +80,13 @@ func (q *Queries) GetDriverByID(ctx context.Context, id pgtype.UUID) (Driver, er
 	var i Driver
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-	)
-	return i, err
-}
-
-const getDriverByUserID = `-- name: GetDriverByUserID :one
-SELECT id, user_id, name, email, phone, notifications_enabled, created_at, updated_at FROM drivers
-WHERE user_id = $1 LIMIT 1
-`
-
-func (q *Queries) GetDriverByUserID(ctx context.Context, userID pgtype.UUID) (Driver, error) {
-	row := q.db.QueryRow(ctx, getDriverByUserID, userID)
-	var i Driver
-	err := row.Scan(
-		&i.ID,
-		&i.UserID,
-		&i.Name,
-		&i.Email,
-		&i.Phone,
-		&i.NotificationsEnabled,
-		&i.CreatedAt,
-		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }
@@ -98,7 +98,7 @@ SET
     phone = COALESCE($2::varchar, phone),
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $3
-RETURNING id, user_id, name, email, phone, notifications_enabled, created_at, updated_at
+RETURNING id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id
 `
 
 type UpdateDriverProfileParams struct {
@@ -112,13 +112,13 @@ func (q *Queries) UpdateDriverProfile(ctx context.Context, arg UpdateDriverProfi
 	var i Driver
 	err := row.Scan(
 		&i.ID,
-		&i.UserID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }

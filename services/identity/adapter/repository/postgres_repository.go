@@ -22,39 +22,43 @@ func NewPostgresUserRepository(queries *db.Queries) *PostgresUserRepository {
 
 func (r *PostgresUserRepository) Create(ctx context.Context, user *domain.User) error {
 	_, err := r.queries.CreateUser(ctx, db.CreateUserParams{
-		Name:         user.Name,
-		Email:        user.Email,
-		PasswordHash: user.PasswordHash,
+		Name:           user.Name,
+		Email:          user.Email,
+		ExternalAuthID: user.ExternalAuthID,
 	})
 	return err
 }
 
-func (r *PostgresUserRepository) FindByEmail(ctx context.Context, email string) (*domain.User, error) {
-	user, err := r.queries.GetUserByEmail(ctx, email)
+func (r *PostgresUserRepository) FindByExternalAuthID(ctx context.Context, externalAuthID string) (*domain.User, error) {
+	user, err := r.queries.GetUserByExternalAuthID(ctx, externalAuthID)
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
-
 	return toDomainUser(user), nil
 }
 
 func (r *PostgresUserRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.User, error) {
 	user, err := r.queries.GetUserByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
-
 	return toDomainUser(user), nil
 }
 
 func toDomainUser(u db.User) *domain.User {
 	return &domain.User{
-		ID:           types.PgToUUID(u.ID),
-		Name:         u.Name,
-		Email:        u.Email,
-		PasswordHash: u.PasswordHash,
-		CreatedAt:    u.CreatedAt.Time,
-		UpdatedAt:    u.UpdatedAt.Time,
+		ID:             types.PgToUUID(u.ID),
+		Name:           u.Name,
+		Email:          u.Email,
+		ExternalAuthID: u.ExternalAuthID,
+		CreatedAt:      u.CreatedAt.Time,
+		UpdatedAt:      u.UpdatedAt.Time,
 	}
 }
 
@@ -73,7 +77,7 @@ func (r *PostgresDriverRepository) Create(ctx context.Context, d *domain.Driver)
 	}
 
 	_, err := r.queries.CreateDriver(ctx, db.CreateDriverParams{
-		UserID:               types.UUIDToPg(d.UserID),
+		ExternalAuthID:       d.ExternalAuthID,
 		Name:                 d.Name,
 		Email:                d.Email,
 		Phone:                phone,
@@ -82,24 +86,25 @@ func (r *PostgresDriverRepository) Create(ctx context.Context, d *domain.Driver)
 	return err
 }
 
-func (r *PostgresDriverRepository) FindByUserID(ctx context.Context, userID uuid.UUID) (*domain.Driver, error) {
-	driver, err := r.queries.GetDriverByUserID(ctx, types.UUIDToPg(userID))
+func (r *PostgresDriverRepository) FindByExternalAuthID(ctx context.Context, externalAuthID string) (*domain.Driver, error) {
+	driver, err := r.queries.GetDriverByExternalAuthID(ctx, externalAuthID)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, domain.ErrNotFound
 		}
 		return nil, err
 	}
-
 	return toDomainDriver(driver), nil
 }
 
 func (r *PostgresDriverRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Driver, error) {
 	driver, err := r.queries.GetDriverByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
-
 	return toDomainDriver(driver), nil
 }
 
@@ -184,7 +189,7 @@ func toDomainDriver(d db.Driver) *domain.Driver {
 
 	return &domain.Driver{
 		ID:                   types.PgToUUID(d.ID),
-		UserID:               types.PgToUUID(d.UserID),
+		ExternalAuthID:       d.ExternalAuthID,
 		Name:                 d.Name,
 		Email:                d.Email,
 		Phone:                phone,

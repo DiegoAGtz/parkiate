@@ -5,8 +5,8 @@ import (
 )
 
 type LatLng struct {
-	Latitude  decimal.Decimal `json:"lat"`
-	Longitude decimal.Decimal `json:"lng"`
+	Latitude  decimal.Decimal
+	Longitude decimal.Decimal
 }
 
 func NewLatLng(lat, lng decimal.Decimal) LatLng {

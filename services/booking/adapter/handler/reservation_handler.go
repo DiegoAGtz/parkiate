@@ -44,12 +44,12 @@ func NewReservationHandler(
 // @Produce      json
 // @Security     BearerAuth
 // @Param        body body      application.CreateReservationInput true "Reservation data"
-// @Success      201  {object}  booking_domain.Reservation
+// @Success      201  {object}  handler.ReservationResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations [post]
 func (h *ReservationHandler) Create(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	var input application.CreateReservationInput
 	if err := c.ShouldBindJSON(&input); err != nil {
@@ -71,7 +71,7 @@ func (h *ReservationHandler) Create(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, res)
+	c.JSON(http.StatusCreated, toReservationResponse(res))
 }
 
 // List godoc
@@ -80,11 +80,11 @@ func (h *ReservationHandler) Create(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        status query    string false "Filter by status (pending, confirmed, completed, cancelled)"
-// @Success      200  {array}   booking_domain.Reservation
+// @Success      200  {array}   handler.ReservationResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations [get]
 func (h *ReservationHandler) List(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 	status := c.Query("status")
 
 	reservations, err := h.listUC.Execute(c.Request.Context(), userID, status)
@@ -94,7 +94,11 @@ func (h *ReservationHandler) List(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, reservations)
+	resp := make([]ReservationResponse, len(reservations))
+	for i, r := range reservations {
+		resp[i] = toReservationResponse(r)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetConfirmed godoc
@@ -102,12 +106,12 @@ func (h *ReservationHandler) List(c *gin.Context) {
 // @Tags         Reservations
 // @Produce      json
 // @Security     BearerAuth
-// @Success      200  {object}  booking_domain.Reservation
+// @Success      200  {object}  handler.ReservationResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/confirmed [get]
 func (h *ReservationHandler) GetConfirmed(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	reservation, err := h.getConfirmedUC.Execute(c.Request.Context(), userID)
 	if err != nil {
@@ -120,7 +124,7 @@ func (h *ReservationHandler) GetConfirmed(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, reservation)
+	c.JSON(http.StatusOK, toReservationResponse(reservation))
 }
 
 // Extend godoc
@@ -131,13 +135,13 @@ func (h *ReservationHandler) GetConfirmed(c *gin.Context) {
 // @Security     BearerAuth
 // @Param        id   path     string                          true "Reservation UUID"
 // @Param        body body     application.ExtendReservationInput true "New checkout time"
-// @Success      200  {object}  booking_domain.Reservation
+// @Success      200  {object}  handler.ReservationResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/{id}/extend [patch]
 func (h *ReservationHandler) Extend(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	idStr := c.Param("id")
 	reservationID, err := uuid.Parse(idStr)
@@ -166,7 +170,7 @@ func (h *ReservationHandler) Extend(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, reservation)
+	c.JSON(http.StatusOK, toReservationResponse(reservation))
 }
 
 // End godoc
@@ -175,13 +179,13 @@ func (h *ReservationHandler) Extend(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        id path     string true "Reservation UUID"
-// @Success      200  {object}  application.EndReservationOutput
+// @Success      200  {object}  handler.EndReservationResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/{id}/end [patch]
 func (h *ReservationHandler) End(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	idStr := c.Param("id")
 	reservationID, err := uuid.Parse(idStr)
@@ -204,7 +208,7 @@ func (h *ReservationHandler) End(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, output)
+	c.JSON(http.StatusOK, toEndReservationResponse(output))
 }
 
 // Cancel godoc
@@ -219,7 +223,7 @@ func (h *ReservationHandler) End(c *gin.Context) {
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/{id} [delete]
 func (h *ReservationHandler) Cancel(c *gin.Context) {
-	userID := mustUserID(c)
+	userID := mustDriverID(c)
 
 	idStr := c.Param("id")
 	reservationID, err := uuid.Parse(idStr)
@@ -244,8 +248,8 @@ func (h *ReservationHandler) Cancel(c *gin.Context) {
 	c.JSON(http.StatusNoContent, nil)
 }
 
-func mustUserID(c *gin.Context) uuid.UUID {
-	return c.MustGet("user_id").(uuid.UUID)
+func mustDriverID(c *gin.Context) uuid.UUID {
+	return c.MustGet("driver_id").(uuid.UUID)
 }
 
 func errResp(code, message string) gin.H {

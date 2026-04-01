@@ -1,13 +1,13 @@
 -- name: CreateDriver :one
 INSERT INTO drivers (
-    user_id, name, email, phone, notifications_enabled
+    external_auth_id, name, email, phone, notifications_enabled
 ) VALUES (
     $1, $2, $3, $4, $5
 ) RETURNING *;
 
--- name: GetDriverByUserID :one
+-- name: GetDriverByExternalAuthID :one
 SELECT * FROM drivers
-WHERE user_id = $1 LIMIT 1;
+WHERE external_auth_id = $1 LIMIT 1;
 
 -- name: GetDriverByID :one
 SELECT * FROM drivers
@@ -21,4 +21,3 @@ SET
     updated_at = CURRENT_TIMESTAMP
 WHERE id = sqlc.arg(id)
 RETURNING *;
-

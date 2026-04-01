@@ -275,8 +275,8 @@ func (r *PostgresParkingRepository) FindRatingsByParkingID(ctx context.Context, 
 
 		result[i] = &domain.Rating{
 			ID:            types.PgToUUID(row.ID),
-			UserID:        types.PgToUUID(row.UserID),
-			UserName:      row.UserName,
+			DriverID:      types.PgToUUID(row.DriverID),
+			DriverName:    row.DriverName,
 			ReservationID: types.PgToUUID(row.ReservationID),
 			Description:   desc,
 			Rating:        int(row.Rating),
@@ -286,10 +286,10 @@ func (r *PostgresParkingRepository) FindRatingsByParkingID(ctx context.Context, 
 	return result, nil
 }
 
-func (r *PostgresParkingRepository) FindRatingByReservationAndUser(ctx context.Context, reservationID uuid.UUID, userID uuid.UUID) (*domain.Rating, error) {
-	row, err := r.queries.GetRatingByReservationIDAndUserID(ctx, db.GetRatingByReservationIDAndUserIDParams{
+func (r *PostgresParkingRepository) FindRatingByReservationAndDriver(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID) (*domain.Rating, error) {
+	row, err := r.queries.GetRatingByReservationIDAndDriverID(ctx, db.GetRatingByReservationIDAndDriverIDParams{
 		ReservationID: types.UUIDToPg(reservationID),
-		UserID:        types.UUIDToPg(userID),
+		DriverID:      types.UUIDToPg(driverID),
 	})
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -306,7 +306,7 @@ func (r *PostgresParkingRepository) FindRatingByReservationAndUser(ctx context.C
 
 	return &domain.Rating{
 		ID:            types.PgToUUID(row.ID),
-		UserID:        types.PgToUUID(row.UserID),
+		DriverID:      types.PgToUUID(row.DriverID),
 		ReservationID: types.PgToUUID(row.ReservationID),
 		Description:   desc,
 		Rating:        int(row.Rating),
@@ -321,7 +321,7 @@ func (r *PostgresParkingRepository) CreateRating(ctx context.Context, rating *do
 	}
 
 	_, err := r.queries.CreateRating(ctx, db.CreateRatingParams{
-		UserID:        types.UUIDToPg(rating.UserID),
+		DriverID:      types.UUIDToPg(rating.DriverID),
 		ReservationID: types.UUIDToPg(rating.ReservationID),
 		Description:   desc,
 		Rating:        int32(rating.Rating),

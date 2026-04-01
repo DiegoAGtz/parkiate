@@ -9,15 +9,17 @@ import (
 )
 
 type Config struct {
-	AppEnv     string `env:"APP_ENV" envDefault:"development"`
-	AppName    string `env:"APP_NAME" envDefault:"parkiate"`
-	AppPort    int    `env:"APP_PORT" envDefault:"8080"`
-	DBHost     string `env:"DB_HOST" envDefault:"localhost"`
-	DBPort     int    `env:"DB_PORT" envDefault:"5432"`
-	DBUser     string `env:"DB_USER" envDefault:"parkiate"`
-	DBPassword string `env:"DB_PASSWORD"`
-	DBName     string `env:"DB_NAME" envDefault:"parkiate_db"`
-	JWTSecret  string `env:"JWT_SECRET"`
+	AppEnv       string `env:"APP_ENV" envDefault:"development"`
+	AppName      string `env:"APP_NAME" envDefault:"parkiate"`
+	AppPort      int    `env:"APP_PORT" envDefault:"8080"`
+	DBHost       string `env:"DB_HOST" envDefault:"localhost"`
+	DBPort       int    `env:"DB_PORT" envDefault:"5432"`
+	DBUser       string `env:"DB_USER" envDefault:"parkiate"`
+	DBPassword   string `env:"DB_PASSWORD"`
+	DBName       string `env:"DB_NAME" envDefault:"parkiate_db"`
+	AuthJWKSURL  string `env:"AUTH_JWKS_URL"`
+	AuthIssuer   string `env:"AUTH_ISSUER"`
+	AuthAudience string `env:"AUTH_AUDIENCE"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -33,8 +35,8 @@ func LoadConfig() (*Config, error) {
 	if cfg.DBPassword == "" {
 		return nil, fmt.Errorf("DB_PASSWORD environment variable is required")
 	}
-	if cfg.JWTSecret == "" {
-		return nil, fmt.Errorf("JWT_SECRET environment variable is required")
+	if cfg.AuthJWKSURL == "" {
+		return nil, fmt.Errorf("AUTH_JWKS_URL environment variable is required")
 	}
 
 	return cfg, nil

@@ -13,53 +13,53 @@ import (
 
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (
-    name, email, password_hash
+    name, email, external_auth_id
 ) VALUES (
     $1, $2, $3
-) RETURNING id, name, email, password_hash, created_at, updated_at
+) RETURNING id, name, email, created_at, updated_at, external_auth_id
 `
 
 type CreateUserParams struct {
-	Name         string
-	Email        string
-	PasswordHash string
+	Name           string
+	Email          string
+	ExternalAuthID string
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, createUser, arg.Name, arg.Email, arg.PasswordHash)
+	row := q.db.QueryRow(ctx, createUser, arg.Name, arg.Email, arg.ExternalAuthID)
 	var i User
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Email,
-		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
-const getUserByEmail = `-- name: GetUserByEmail :one
-SELECT id, name, email, password_hash, created_at, updated_at FROM users
-WHERE email = $1 LIMIT 1
+const getUserByExternalAuthID = `-- name: GetUserByExternalAuthID :one
+SELECT id, name, email, created_at, updated_at, external_auth_id FROM users
+WHERE external_auth_id = $1 LIMIT 1
 `
 
-func (q *Queries) GetUserByEmail(ctx context.Context, email string) (User, error) {
-	row := q.db.QueryRow(ctx, getUserByEmail, email)
+func (q *Queries) GetUserByExternalAuthID(ctx context.Context, externalAuthID string) (User, error) {
+	row := q.db.QueryRow(ctx, getUserByExternalAuthID, externalAuthID)
 	var i User
 	err := row.Scan(
 		&i.ID,
 		&i.Name,
 		&i.Email,
-		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, password_hash, created_at, updated_at FROM users
+SELECT id, name, email, created_at, updated_at, external_auth_id FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -70,9 +70,9 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.ID,
 		&i.Name,
 		&i.Email,
-		&i.PasswordHash,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.ExternalAuthID,
 	)
 	return i, err
 }

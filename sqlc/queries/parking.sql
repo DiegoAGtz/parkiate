@@ -122,24 +122,24 @@ WHERE ps.parking_id = $1
 ORDER BY t.week_day;
 
 -- name: GetRatingsByParkingID :many
-SELECT r.*, u.name as user_name
+SELECT r.*, d.name as driver_name
 FROM ratings r
-JOIN users u ON r.user_id = u.id
+JOIN drivers d ON r.driver_id = d.id
 JOIN reservations res ON r.reservation_id = res.id
 JOIN parking_spots ps ON res.parking_spot_id = ps.id
 WHERE ps.parking_id = $1
 ORDER BY r.created_at DESC;
 
--- name: GetRatingByReservationIDAndUserID :one
+-- name: GetRatingByReservationIDAndDriverID :one
 SELECT r.*
 FROM ratings r
 WHERE r.reservation_id = $1
-AND r.user_id = $2
+AND r.driver_id = $2
 LIMIT 1;
 
 -- name: CreateRating :one
 INSERT INTO ratings (
-    user_id, reservation_id, description, rating
+    driver_id, reservation_id, description, rating
 ) VALUES (
     $1, $2, $3, $4
 ) RETURNING *;

@@ -20,13 +20,13 @@ type Amenity struct {
 
 type Driver struct {
 	ID                   pgtype.UUID
-	UserID               pgtype.UUID
 	Name                 string
 	Email                string
 	Phone                pgtype.Text
 	NotificationsEnabled bool
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
+	ExternalAuthID       string
 }
 
 type DriverPlate struct {
@@ -99,7 +99,7 @@ type PaymentMethod struct {
 
 type Rating struct {
 	ID            pgtype.UUID
-	UserID        pgtype.UUID
+	DriverID      pgtype.UUID
 	ReservationID pgtype.UUID
 	Description   pgtype.Text
 	Rating        int32
@@ -140,10 +140,10 @@ type Timetable struct {
 }
 
 type User struct {
-	ID           pgtype.UUID
-	Name         string
-	Email        string
-	PasswordHash string
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID             pgtype.UUID
+	Name           string
+	Email          string
+	CreatedAt      pgtype.Timestamptz
+	UpdatedAt      pgtype.Timestamptz
+	ExternalAuthID string
 }

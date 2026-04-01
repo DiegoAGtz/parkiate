@@ -176,7 +176,7 @@ func (h *ParkingHandler) Pins(c *gin.Context) {
 // @Tags         Parkings
 // @Produce      json
 // @Param        parkingId path     string true "Parking UUID"
-// @Success      200  {object}  domain.Parking
+// @Success      200  {object}  handler.ParkingResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
@@ -198,7 +198,7 @@ func (h *ParkingHandler) GetByID(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, parking)
+	c.JSON(http.StatusOK, toParkingResponse(parking))
 }
 
 // GetSpots godoc
@@ -208,7 +208,7 @@ func (h *ParkingHandler) GetByID(c *gin.Context) {
 // @Param        parkingId    path     string  true  "Parking UUID"
 // @Param        is_available query    bool    false "Filter by availability (default true)"
 // @Param        size         query    string  false "Filter by size (compact, standard, oversized)"
-// @Success      200  {array}   domain.ParkingSpot
+// @Success      200  {array}   handler.ParkingSpotResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings/{parkingId}/spots [get]
@@ -229,7 +229,11 @@ func (h *ParkingHandler) GetSpots(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, spots)
+	resp := make([]ParkingSpotResponse, len(spots))
+	for i, s := range spots {
+		resp[i] = toSpotResponse(s)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetAmenities godoc
@@ -237,7 +241,7 @@ func (h *ParkingHandler) GetSpots(c *gin.Context) {
 // @Tags         Parkings
 // @Produce      json
 // @Param        parkingId path     string true "Parking UUID"
-// @Success      200  {array}   domain.Amenity
+// @Success      200  {array}   handler.AmenityResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings/{parkingId}/amenities [get]
@@ -254,7 +258,11 @@ func (h *ParkingHandler) GetAmenities(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, amenities)
+	resp := make([]AmenityResponse, len(amenities))
+	for i, a := range amenities {
+		resp[i] = toAmenityResponse(a)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetTimetable godoc
@@ -262,7 +270,7 @@ func (h *ParkingHandler) GetAmenities(c *gin.Context) {
 // @Tags         Parkings
 // @Produce      json
 // @Param        parkingId path     string true "Parking UUID"
-// @Success      200  {array}   domain.TimetableEntry
+// @Success      200  {array}   handler.TimetableEntryResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings/{parkingId}/timetable [get]
@@ -279,7 +287,11 @@ func (h *ParkingHandler) GetTimetable(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, entries)
+	resp := make([]TimetableEntryResponse, len(entries))
+	for i, e := range entries {
+		resp[i] = toTimetableEntryResponse(e)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // ListRatings godoc
@@ -287,7 +299,7 @@ func (h *ParkingHandler) GetTimetable(c *gin.Context) {
 // @Tags         Parkings
 // @Produce      json
 // @Param        parkingId path     string true "Parking UUID"
-// @Success      200  {array}   domain.Rating
+// @Success      200  {array}   handler.RatingResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /parkings/{parkingId}/ratings [get]
@@ -304,7 +316,11 @@ func (h *ParkingHandler) ListRatings(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, ratings)
+	resp := make([]RatingResponse, len(ratings))
+	for i, r := range ratings {
+		resp[i] = toRatingResponse(r)
+	}
+	c.JSON(http.StatusOK, resp)
 }
 
 // GetRating godoc
@@ -313,13 +329,13 @@ func (h *ParkingHandler) ListRatings(c *gin.Context) {
 // @Produce      json
 // @Security     BearerAuth
 // @Param        reservationId path     string true "Reservation UUID"
-// @Success      200  {object}  domain.Rating
+// @Success      200  {object}  handler.RatingResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      404  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/{reservationId}/rating [get]
 func (h *ParkingHandler) GetRating(c *gin.Context) {
-	userID := mustUserID(c)
+	driverID := mustDriverID(c)
 
 	idStr := c.Param("reservationId")
 	reservationID, err := uuid.Parse(idStr)
@@ -328,7 +344,7 @@ func (h *ParkingHandler) GetRating(c *gin.Context) {
 		return
 	}
 
-	rating, err := h.getRatingUC.Execute(c.Request.Context(), reservationID, userID)
+	rating, err := h.getRatingUC.Execute(c.Request.Context(), reservationID, driverID)
 	if err != nil {
 		if errors.Is(err, domain.ErrNotFound) {
 			c.JSON(http.StatusNotFound, errResp("not_found", "rating not found"))
@@ -339,7 +355,7 @@ func (h *ParkingHandler) GetRating(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusOK, rating)
+	c.JSON(http.StatusOK, toRatingResponse(rating))
 }
 
 // CreateRating godoc
@@ -350,14 +366,14 @@ func (h *ParkingHandler) GetRating(c *gin.Context) {
 // @Security     BearerAuth
 // @Param        reservationId path     string                      true "Reservation UUID"
 // @Param        body          body     application.CreateRatingInput true "Rating data"
-// @Success      201  {object}  domain.Rating
+// @Success      201  {object}  handler.RatingResponse
 // @Failure      400  {object}  api.ErrorResponse
 // @Failure      403  {object}  api.ErrorResponse
 // @Failure      409  {object}  api.ErrorResponse
 // @Failure      500  {object}  api.ErrorResponse
 // @Router       /reservations/{reservationId}/rating [post]
 func (h *ParkingHandler) CreateRating(c *gin.Context) {
-	userID := mustUserID(c)
+	driverID := mustDriverID(c)
 
 	idStr := c.Param("reservationId")
 	reservationID, err := uuid.Parse(idStr)
@@ -372,7 +388,7 @@ func (h *ParkingHandler) CreateRating(c *gin.Context) {
 		return
 	}
 
-	rating, err := h.createRatingUC.Execute(c.Request.Context(), reservationID, userID, input)
+	rating, err := h.createRatingUC.Execute(c.Request.Context(), reservationID, driverID, input)
 	if err != nil {
 		switch {
 		case errors.Is(err, application.ErrReservationNotOwned):
@@ -388,7 +404,7 @@ func (h *ParkingHandler) CreateRating(c *gin.Context) {
 		return
 	}
 
-	c.JSON(http.StatusCreated, rating)
+	c.JSON(http.StatusCreated, toRatingResponse(rating))
 }
 
 func parseParkingID(c *gin.Context) (uuid.UUID, error) {
@@ -401,8 +417,8 @@ func parseParkingID(c *gin.Context) (uuid.UUID, error) {
 	return id, nil
 }
 
-func mustUserID(c *gin.Context) uuid.UUID {
-	return c.MustGet("user_id").(uuid.UUID)
+func mustDriverID(c *gin.Context) uuid.UUID {
+	return c.MustGet("driver_id").(uuid.UUID)
 }
 
 func errResp(code, message string) gin.H {
