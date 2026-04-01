@@ -36,6 +36,18 @@ func TestRequireRole(t *testing.T) {
 			requiredRole:   "admin",
 			expectedStatus: http.StatusForbidden,
 		},
+		{
+			name:           "Driver role grants access to driver-only routes",
+			userRoles:      []string{"driver"},
+			requiredRole:   "driver",
+			expectedStatus: http.StatusOK,
+		},
+		{
+			name:           "Admin without driver role is denied driver-only routes",
+			userRoles:      []string{"admin"},
+			requiredRole:   "driver",
+			expectedStatus: http.StatusForbidden,
+		},
 	}
 
 	for _, tt := range tests {

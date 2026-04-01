@@ -31,17 +31,17 @@ import (
 	_ "github.com/diegoagtz/parking/api/docs"
 )
 
-// @title           Parkiate API
-// @version         1.0
-// @description     Parking reservation platform API
+// @title						Parkiate API
+// @version					1.0
+// @description				Parking reservation platform API
 //
-// @host            localhost:8080
-// @BasePath        /api/v1
+// @host						localhost:8080
+// @BasePath					/api/v1
 //
-// @securityDefinitions.apikey BearerAuth
-// @in header
-// @name Authorization
-// @description Enter "Bearer {token}"
+// @securityDefinitions.apikey	BearerAuth
+// @in							header
+// @name						Authorization
+// @description				Enter "Bearer {token}"
 func main() {
 	cfg, err := infrastructure.LoadConfig()
 	if err != nil {
@@ -176,10 +176,15 @@ func setupRouter(
 
 	protected := api.Group("/")
 	protected.Use(middleware.AuthMiddleware(tokenValidator, provisionUC))
-	registerDriverRoutes(protected, driverHandler)
-	registerReservationRoutes(protected, reservationHandler, parkingHandler)
-	registerPaymentRoutes(protected, paymentHandler)
 
+	// Driver-only routes: reservations, payments, driver profile
+	driver := protected.Group("/")
+	driver.Use(middleware.RequireRole("driver"))
+	registerDriverRoutes(driver, driverHandler)
+	registerReservationRoutes(driver, reservationHandler, parkingHandler)
+	registerPaymentRoutes(driver, paymentHandler)
+
+	// Admin-only routes
 	admin := protected.Group("/admin")
 	admin.Use(middleware.RequireRole("admin"))
 	admin.GET("/stats", func(c *gin.Context) {
