@@ -24,11 +24,3 @@ func (p *SpotProvider) GetSpotPrice(ctx context.Context, spotID uuid.UUID) (type
 	}
 	return spot.PricePerNight, nil
 }
-
-func (p *SpotProvider) IsSpotAvailable(ctx context.Context, spotID uuid.UUID) (bool, error) {
-	spot, err := p.parkingRepo.FindSpotByID(ctx, spotID)
-	if err != nil {
-		return false, err
-	}
-	return spot.IsAvailable, nil
-}

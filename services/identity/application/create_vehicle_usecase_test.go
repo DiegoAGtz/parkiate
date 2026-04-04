@@ -30,7 +30,7 @@ func TestCreateVehicleUseCase_Execute(t *testing.T) {
 			input: CreateVehicleInput{Plate: "ABC-123"},
 			repo: &stubPlateRepo{
 				createFn: func(_ context.Context, _ *domain.Plate) error {
-					return errors.New("unique constraint violation")
+					return domain.ErrDuplicatePlate
 				},
 			},
 			wantErr: ErrPlateAlreadyRegistered,

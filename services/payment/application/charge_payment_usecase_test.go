@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/diegoagtz/parking/services/payment/domain"
+	shared_adapter "github.com/diegoagtz/parking/shared/adapter"
 	"github.com/google/uuid"
 )
 
@@ -15,7 +16,7 @@ func TestChargePaymentUseCase_Execute(t *testing.T) {
 
 	validInput := ChargePaymentInput{
 		ReservationID: reservationID,
-		Amount:        50.00,
+		Amount:        "50.00",
 		Currency:      "MXN",
 		Method:        "card",
 	}
@@ -41,7 +42,7 @@ func TestChargePaymentUseCase_Execute(t *testing.T) {
 				},
 			},
 			repo:    &stubPaymentRepo{},
-			wantErr: ErrReservationNotOwned,
+			wantErr: shared_adapter.ErrReservationNotOwned,
 		},
 		{
 			name:     "repository error propagated",
@@ -64,9 +65,9 @@ func TestChargePaymentUseCase_Execute(t *testing.T) {
 				if err == nil {
 					t.Fatal("expected error, got nil")
 				}
-				if errors.Is(tt.wantErr, ErrReservationNotOwned) {
-					if !errors.Is(err, ErrReservationNotOwned) {
-						t.Errorf("expected ErrReservationNotOwned, got %v", err)
+				if errors.Is(tt.wantErr, shared_adapter.ErrReservationNotOwned) {
+					if !errors.Is(err, shared_adapter.ErrReservationNotOwned) {
+						t.Errorf("expected shared_adapter.ErrReservationNotOwned, got %v", err)
 					}
 				}
 				return

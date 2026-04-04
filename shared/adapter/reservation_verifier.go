@@ -1,4 +1,4 @@
-package repository
+package adapter
 
 import (
 	"context"
@@ -10,7 +10,6 @@ import (
 
 var ErrReservationNotOwned = errors.New("reservation does not belong to this driver")
 
-// ReservationVerifier implements payment domain.ReservationVerifier by delegating to booking repository
 type ReservationVerifier struct {
 	reservationRepo booking_domain.ReservationRepository
 }

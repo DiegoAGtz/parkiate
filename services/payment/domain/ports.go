@@ -2,9 +2,13 @@ package domain
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 )
+
+// ErrNotFound is returned when a requested resource does not exist.
+var ErrNotFound = errors.New("not found")
 
 // PaymentMethodRepository defines the persistence port for PaymentMethod entities
 type PaymentMethodRepository interface {

@@ -6,13 +6,13 @@ import (
 	"fmt"
 
 	"github.com/diegoagtz/parking/services/parking/domain"
+	shared_adapter "github.com/diegoagtz/parking/shared/adapter"
 	"github.com/google/uuid"
 )
 
 var (
 	ErrRatingAlreadySubmitted = errors.New("rating already submitted for this reservation")
 	ErrRatingInvalidRange     = errors.New("rating must be between 1 and 5")
-	ErrReservationNotOwned    = errors.New("reservation does not belong to this driver")
 )
 
 type CreateRatingInput struct {
@@ -63,7 +63,7 @@ func NewCreateRatingUseCase(repo domain.ParkingRepository, reservationVerifier d
 
 func (uc *CreateRatingUseCase) Execute(ctx context.Context, reservationID uuid.UUID, driverID uuid.UUID, input CreateRatingInput) (*domain.Rating, error) {
 	if err := uc.reservationVerifier.VerifyOwnership(ctx, reservationID, driverID); err != nil {
-		return nil, ErrReservationNotOwned
+		return nil, shared_adapter.ErrReservationNotOwned
 	}
 
 	if input.Rating < 1 || input.Rating > 5 {

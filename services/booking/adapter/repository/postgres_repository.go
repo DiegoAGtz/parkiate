@@ -42,6 +42,9 @@ func (r *PostgresReservationRepository) Create(ctx context.Context, res *domain.
 func (r *PostgresReservationRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.Reservation, error) {
 	row, err := r.queries.GetReservationByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 

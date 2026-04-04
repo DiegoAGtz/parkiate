@@ -42,13 +42,12 @@ func TestCancelReservationUseCase_Execute(t *testing.T) {
 			wantErr: domain.ErrNotFound,
 		},
 		{
-			name: "confirmed reservation is not cancellable",
+			name: "success: confirmed reservation is cancelled",
 			repo: &stubReservationRepo{
 				findByIDAndDriverIDFn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.Reservation, error) {
 					return &domain.Reservation{Status: domain.ReservationStatusConfirmed}, nil
 				},
 			},
-			wantErr: ErrReservationNotCancellable,
 		},
 		{
 			name: "completed reservation is not cancellable",
@@ -106,6 +105,31 @@ func TestCancelReservationUseCase_UpdatesStatusToCancelled(t *testing.T) {
 	repo := &stubReservationRepo{
 		findByIDAndDriverIDFn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.Reservation, error) {
 			return &domain.Reservation{ID: reservationID, DriverID: driverID, Status: domain.ReservationStatusPending}, nil
+		},
+		updateStatusFn: func(_ context.Context, _ uuid.UUID, status domain.ReservationStatus) error {
+			capturedStatus = status
+			return nil
+		},
+	}
+
+	uc := NewCancelReservationUseCase(repo)
+	if err := uc.Execute(context.Background(), reservationID, driverID); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if capturedStatus != domain.ReservationStatusCancelled {
+		t.Errorf("expected cancelled status, got %v", capturedStatus)
+	}
+}
+
+func TestCancelReservationUseCase_CancelsConfirmedReservation(t *testing.T) {
+	reservationID := uuid.New()
+	driverID := uuid.New()
+
+	var capturedStatus domain.ReservationStatus
+	repo := &stubReservationRepo{
+		findByIDAndDriverIDFn: func(_ context.Context, _ uuid.UUID, _ uuid.UUID) (*domain.Reservation, error) {
+			return &domain.Reservation{ID: reservationID, DriverID: driverID, Status: domain.ReservationStatusConfirmed}, nil
 		},
 		updateStatusFn: func(_ context.Context, _ uuid.UUID, status domain.ReservationStatus) error {
 			capturedStatus = status

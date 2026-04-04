@@ -9,7 +9,7 @@ import (
 	"github.com/google/uuid"
 )
 
-var ErrReservationNotCancellable = errors.New("only pending reservations can be cancelled")
+var ErrReservationNotCancellable = errors.New("only pending or confirmed reservations can be cancelled")
 
 type CancelReservationUseCase struct {
 	reservationRepo domain.ReservationRepository
@@ -25,7 +25,7 @@ func (uc *CancelReservationUseCase) Execute(ctx context.Context, reservationID u
 		return fmt.Errorf("cancel reservation: find: %w", err)
 	}
 
-	if reservation.Status != domain.ReservationStatusPending {
+	if reservation.Status != domain.ReservationStatusPending && reservation.Status != domain.ReservationStatusConfirmed {
 		return ErrReservationNotCancellable
 	}
 

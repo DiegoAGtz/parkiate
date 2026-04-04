@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/diegoagtz/parking/services/parking/domain"
+	shared_adapter "github.com/diegoagtz/parking/shared/adapter"
 	"github.com/google/uuid"
 )
 
@@ -43,7 +44,7 @@ func TestCreateRatingUseCase_Execute(t *testing.T) {
 					return errors.New("not owned")
 				},
 			},
-			wantErr: ErrReservationNotOwned,
+			wantErr: shared_adapter.ErrReservationNotOwned,
 		},
 		{
 			name:     "invalid rating: 0",

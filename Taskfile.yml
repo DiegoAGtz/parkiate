@@ -110,8 +110,14 @@ tasks:
     desc: "Build all binaries"
     deps: [build:api, build:worker]
 
+  infra:up:
+    desc: "Start infrastructure containers (db, keycloak, mailpit)"
+    cmds:
+      - docker compose up -d db keycloak mailpit
+
   dev:api:
     desc: "Run API with live reload (Inside Docker)"
+    deps: [infra:up]
     cmds:
       - docker compose up --build app
 
@@ -150,16 +156,6 @@ tasks:
     desc: "Run integration tests"
     cmds:
       - go test -v ./services/.../adapter/repository/... -tags=integration -race -cover
-
-  devtoken:
-    desc: "Generate a dev JWT (usage: task devtoken -- --sub seed-diego-001)"
-    cmds:
-      - go run ./cmd/devtoken {{.CLI_ARGS}}
-
-  dev:jwks:
-    desc: "Serve dev JWKS on localhost:9090 for local auth testing"
-    cmds:
-      - go run ./cmd/devtoken --serve-jwks
 
   init:
     desc: "Initialize the project (docker, migrations, build)"

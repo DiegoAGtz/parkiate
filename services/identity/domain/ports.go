@@ -22,6 +22,5 @@ type DriverRepository interface {
 	Create(ctx context.Context, driver *Driver) error
 	FindByExternalAuthID(ctx context.Context, externalAuthID string) (*Driver, error)
 	FindByID(ctx context.Context, id uuid.UUID) (*Driver, error)
-	UpdatePreferences(ctx context.Context, driverID uuid.UUID, notificationsEnabled bool) error
 	UpdateProfile(ctx context.Context, driverID uuid.UUID, name *string, phone *string) (*Driver, error)
 }

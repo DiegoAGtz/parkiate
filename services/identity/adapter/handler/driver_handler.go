@@ -6,8 +6,8 @@ import (
 
 	"github.com/diegoagtz/parking/services/identity/application"
 	identity_domain "github.com/diegoagtz/parking/services/identity/domain"
+	shared_handler "github.com/diegoagtz/parking/shared/handler"
 	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 )
 
 type DriverHandler struct {
@@ -35,25 +35,26 @@ func NewDriverHandler(
 }
 
 // Me godoc
-// @Summary      Get authenticated driver profile
-// @Tags         Drivers
-// @Produce      json
-// @Security     BearerAuth
-// @Success      200  {object}  handler.DriverResponse
-// @Failure      404  {object}  api.ErrorResponse
-// @Failure      500  {object}  api.ErrorResponse
-// @Router       /drivers/me [get]
+//
+//	@Summary	Get authenticated driver profile
+//	@Tags		Drivers
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{object}	handler.DriverResponse
+//	@Failure	404	{object}	api.ErrorResponse
+//	@Failure	500	{object}	api.ErrorResponse
+//	@Router		/drivers/me [get]
 func (h *DriverHandler) Me(c *gin.Context) {
-	userID := mustDriverID(c)
+	userID := shared_handler.MustDriverID(c)
 
 	driver, err := h.getMeUC.Execute(c.Request.Context(), userID)
 	if err != nil {
 		if errors.Is(err, identity_domain.ErrNotFound) {
-			c.JSON(http.StatusNotFound, errorResponse("not_found", "driver profile not found"))
+			c.JSON(http.StatusNotFound, shared_handler.ErrResp("not_found", "driver profile not found"))
 			return
 		}
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, errorResponse("internal_error", "an unexpected error occurred"))
+		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
@@ -61,29 +62,30 @@ func (h *DriverHandler) Me(c *gin.Context) {
 }
 
 // UpdateProfile godoc
-// @Summary      Update driver profile
-// @Tags         Drivers
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        body body      application.UpdateDriverProfileInput true "Fields to update"
-// @Success      200  {object}  handler.DriverResponse
-// @Failure      400  {object}  api.ErrorResponse
-// @Failure      500  {object}  api.ErrorResponse
-// @Router       /drivers/me [patch]
+//
+//	@Summary	Update driver profile
+//	@Tags		Drivers
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		body	body		application.UpdateDriverProfileInput	true	"Fields to update"
+//	@Success	200		{object}	handler.DriverResponse
+//	@Failure	400		{object}	api.ErrorResponse
+//	@Failure	500		{object}	api.ErrorResponse
+//	@Router		/drivers/me [patch]
 func (h *DriverHandler) UpdateProfile(c *gin.Context) {
-	userID := mustDriverID(c)
+	userID := shared_handler.MustDriverID(c)
 
 	var input application.UpdateDriverProfileInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse("invalid_input", err.Error()))
+		c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_input", err.Error()))
 		return
 	}
 
 	driver, err := h.updateProfileUC.Execute(c.Request.Context(), userID, input)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, errorResponse("internal_error", "an unexpected error occurred"))
+		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
@@ -91,20 +93,21 @@ func (h *DriverHandler) UpdateProfile(c *gin.Context) {
 }
 
 // ListVehicles godoc
-// @Summary      List registered vehicles
-// @Tags         Drivers
-// @Produce      json
-// @Security     BearerAuth
-// @Success      200  {array}   handler.PlateResponse
-// @Failure      500  {object}  api.ErrorResponse
-// @Router       /drivers/me/vehicles [get]
+//
+//	@Summary	List registered vehicles
+//	@Tags		Drivers
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Success	200	{array}		handler.PlateResponse
+//	@Failure	500	{object}	api.ErrorResponse
+//	@Router		/drivers/me/vehicles [get]
 func (h *DriverHandler) ListVehicles(c *gin.Context) {
-	userID := mustDriverID(c)
+	userID := shared_handler.MustDriverID(c)
 
 	plates, err := h.listVehiclesUC.Execute(c.Request.Context(), userID)
 	if err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, errorResponse("internal_error", "an unexpected error occurred"))
+		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
@@ -116,34 +119,35 @@ func (h *DriverHandler) ListVehicles(c *gin.Context) {
 }
 
 // CreateVehicle godoc
-// @Summary      Register a new vehicle
-// @Tags         Drivers
-// @Accept       json
-// @Produce      json
-// @Security     BearerAuth
-// @Param        body body      application.CreateVehicleInput true "Vehicle data"
-// @Success      201  {object}  handler.PlateResponse
-// @Failure      400  {object}  api.ErrorResponse
-// @Failure      409  {object}  api.ErrorResponse
-// @Failure      500  {object}  api.ErrorResponse
-// @Router       /drivers/me/vehicles [post]
+//
+//	@Summary	Register a new vehicle
+//	@Tags		Drivers
+//	@Accept		json
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		body	body		application.CreateVehicleInput	true	"Vehicle data"
+//	@Success	201		{object}	handler.PlateResponse
+//	@Failure	400		{object}	api.ErrorResponse
+//	@Failure	409		{object}	api.ErrorResponse
+//	@Failure	500		{object}	api.ErrorResponse
+//	@Router		/drivers/me/vehicles [post]
 func (h *DriverHandler) CreateVehicle(c *gin.Context) {
-	userID := mustDriverID(c)
+	userID := shared_handler.MustDriverID(c)
 
 	var input application.CreateVehicleInput
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, errorResponse("invalid_input", err.Error()))
+		c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_input", err.Error()))
 		return
 	}
 
 	plate, err := h.createVehicleUC.Execute(c.Request.Context(), userID, input)
 	if err != nil {
 		if errors.Is(err, application.ErrPlateAlreadyRegistered) {
-			c.JSON(http.StatusConflict, errorResponse("plate_taken", err.Error()))
+			c.JSON(http.StatusConflict, shared_handler.ErrResp("plate_taken", err.Error()))
 			return
 		}
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, errorResponse("internal_error", "an unexpected error occurred"))
+		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
@@ -151,33 +155,24 @@ func (h *DriverHandler) CreateVehicle(c *gin.Context) {
 }
 
 // DeleteVehicle godoc
-// @Summary      Unregister a vehicle
-// @Tags         Drivers
-// @Produce      json
-// @Security     BearerAuth
-// @Param        plate path     string true "Plate number"
-// @Success      204   "No Content"
-// @Failure      500   {object} api.ErrorResponse
-// @Router       /drivers/me/vehicles/{plate} [delete]
+//
+//	@Summary	Unregister a vehicle
+//	@Tags		Drivers
+//	@Produce	json
+//	@Security	BearerAuth
+//	@Param		plate	path	string	true	"Plate number"
+//	@Success	204		"No Content"
+//	@Failure	500		{object}	api.ErrorResponse
+//	@Router		/drivers/me/vehicles/{plate} [delete]
 func (h *DriverHandler) DeleteVehicle(c *gin.Context) {
-	userID := mustDriverID(c)
+	userID := shared_handler.MustDriverID(c)
 	plateNumber := c.Param("plate")
 
 	if err := h.deleteVehicleUC.Execute(c.Request.Context(), userID, plateNumber); err != nil {
 		_ = c.Error(err)
-		c.JSON(http.StatusInternalServerError, errorResponse("internal_error", "an unexpected error occurred"))
+		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return
 	}
 
 	c.JSON(http.StatusNoContent, nil)
-}
-
-// mustDriverID extracts the authenticated driver UUID from Gin context.
-// Panics only if the auth middleware is missing (programming error).
-func mustDriverID(c *gin.Context) uuid.UUID {
-	return c.MustGet("driver_id").(uuid.UUID)
-}
-
-func errorResponse(code, message string) gin.H {
-	return gin.H{"error": gin.H{"code": code, "message": message}}
 }

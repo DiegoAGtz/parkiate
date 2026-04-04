@@ -5,6 +5,10 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
 
 	booking_handler "github.com/diegoagtz/parking/services/booking/adapter/handler"
 	booking_repo "github.com/diegoagtz/parking/services/booking/adapter/repository"
@@ -21,6 +25,7 @@ import (
 	payment_repo "github.com/diegoagtz/parking/services/payment/adapter/repository"
 	payment_app "github.com/diegoagtz/parking/services/payment/application"
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
+	shared_adapter "github.com/diegoagtz/parking/shared/adapter"
 	"github.com/diegoagtz/parking/shared/infrastructure"
 	"github.com/diegoagtz/parking/shared/middleware"
 	"github.com/gin-gonic/gin"
@@ -64,6 +69,7 @@ func main() {
 
 	driverRepo := identity_repo.NewPostgresDriverRepository(queries)
 	provisionUC := identity_app.NewProvisionDriverUseCase(driverRepo)
+	provisionAdapter := identity_handler.NewProvisionDriverAdapter(provisionUC)
 
 	driverHandler := buildIdentityHandlers(queries, driverRepo)
 	reservationRepo := booking_repo.NewPostgresReservationRepository(queries)
@@ -71,7 +77,7 @@ func main() {
 	reservationHandler := buildBookingHandlers(queries, parkingRepo, reservationRepo)
 	paymentHandler := buildPaymentHandlers(queries, reservationRepo)
 
-	router := setupRouter(cfg, tokenValidator, provisionUC, driverHandler, parkingHandler, reservationHandler, paymentHandler)
+	router := setupRouter(cfg, tokenValidator, provisionAdapter, driverHandler, parkingHandler, reservationHandler, paymentHandler)
 
 	addr := fmt.Sprintf(":%d", cfg.AppPort)
 	logger.Infof("server listening on %s", addr)
@@ -81,9 +87,25 @@ func main() {
 		Handler: router,
 	}
 
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		logger.Fatalf("listen: %s\n", err)
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			logger.Fatalf("listen: %s\n", err)
+		}
+	}()
+
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, syscall.SIGINT, syscall.SIGTERM)
+	<-quit
+	logger.Info("shutting down server...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		logger.Fatalf("server forced to shutdown: %v", err)
 	}
+
+	logger.Info("server exited")
 }
 
 func mustInitDB(cfg *infrastructure.Config, logger *infrastructure.Logger) (*pgxpool.Pool, *db.Queries) {
@@ -112,7 +134,7 @@ func buildIdentityHandlers(queries *db.Queries, driverRepo *identity_repo.Postgr
 
 func buildParkingHandlers(queries *db.Queries, reservationRepo booking_domain.ReservationRepository) (parking_domain.ParkingRepository, *parking_handler.ParkingHandler) {
 	repo := parking_repo.NewPostgresParkingRepository(queries)
-	reservationVerifier := parking_repo.NewReservationVerifier(reservationRepo)
+	reservationVerifier := shared_adapter.NewReservationVerifier(reservationRepo)
 
 	discoveryUC := parking_app.NewDiscoveryUseCase(repo)
 	detailsUC := parking_app.NewDetailsUseCase(repo)
@@ -141,7 +163,7 @@ func buildBookingHandlers(queries *db.Queries, parkingRepo parking_domain.Parkin
 func buildPaymentHandlers(queries *db.Queries, reservationRepo booking_domain.ReservationRepository) *payment_handler.PaymentHandler {
 	paymentMethodRepo := payment_repo.NewPostgresPaymentMethodRepository(queries)
 	paymentRepo := payment_repo.NewPostgresPaymentRepository(queries)
-	reservationVerifier := payment_repo.NewReservationVerifier(reservationRepo)
+	reservationVerifier := shared_adapter.NewReservationVerifier(reservationRepo)
 
 	listMethodsUC := payment_app.NewListPaymentMethodsUseCase(paymentMethodRepo)
 	createMethodUC := payment_app.NewCreatePaymentMethodUseCase(paymentMethodRepo)
@@ -154,7 +176,7 @@ func buildPaymentHandlers(queries *db.Queries, reservationRepo booking_domain.Re
 func setupRouter(
 	cfg *infrastructure.Config,
 	tokenValidator *infrastructure.TokenValidator,
-	provisionUC *identity_app.ProvisionDriverUseCase,
+	provisioner middleware.DriverProvisioner,
 	driverHandler *identity_handler.DriverHandler,
 	parkingHandler *parking_handler.ParkingHandler,
 	reservationHandler *booking_handler.ReservationHandler,
@@ -163,7 +185,8 @@ func setupRouter(
 	if cfg.AppEnv == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
-	router := gin.Default()
+	router := gin.New()
+	router.Use(gin.Recovery())
 
 	router.GET("/swagger/*any", ginSwagger.WrapHandler(swaggerFiles.Handler))
 
@@ -175,7 +198,7 @@ func setupRouter(
 	registerParkingRoutes(api, parkingHandler)
 
 	protected := api.Group("/")
-	protected.Use(middleware.AuthMiddleware(tokenValidator, provisionUC))
+	protected.Use(middleware.AuthMiddleware(tokenValidator, provisioner))
 
 	// Driver-only routes: reservations, payments, driver profile
 	driver := protected.Group("/")

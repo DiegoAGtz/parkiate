@@ -27,5 +27,4 @@ type ReservationRepository interface {
 // SpotPriceProvider is a port to fetch spot details needed for booking
 type SpotPriceProvider interface {
 	GetSpotPrice(ctx context.Context, spotID uuid.UUID) (types.Money, error)
-	IsSpotAvailable(ctx context.Context, spotID uuid.UUID) (bool, error)
 }

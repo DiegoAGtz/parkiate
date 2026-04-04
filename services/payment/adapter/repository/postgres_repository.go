@@ -2,11 +2,13 @@ package repository
 
 import (
 	"context"
+	"errors"
 
 	"github.com/diegoagtz/parking/services/payment/domain"
 	"github.com/diegoagtz/parking/services/shared/adapter/storage/postgres/db"
 	"github.com/diegoagtz/parking/shared/types"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -58,6 +60,9 @@ func (r *PostgresPaymentMethodRepository) FindByDriverID(ctx context.Context, dr
 func (r *PostgresPaymentMethodRepository) FindByID(ctx context.Context, id uuid.UUID) (*domain.PaymentMethod, error) {
 	row, err := r.queries.GetPaymentMethodByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 

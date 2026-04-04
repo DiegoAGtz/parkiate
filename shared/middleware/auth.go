@@ -1,17 +1,35 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
-	"github.com/diegoagtz/parking/services/identity/application"
 	"github.com/diegoagtz/parking/shared/infrastructure"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
+
+// DriverProvisioner resolves external auth claims to an internal driver identity.
+type DriverProvisioner interface {
+	Execute(ctx context.Context, input ProvisionDriverInput) (*ProvisionedDriver, error)
+}
+
+// ProvisionDriverInput holds the claims needed to provision a driver.
+type ProvisionDriverInput struct {
+	ExternalAuthID string
+	Name           string
+	Email          string
+}
+
+// ProvisionedDriver holds the result of provisioning.
+type ProvisionedDriver struct {
+	ID uuid.UUID
+}
 
 // AuthMiddleware validates external auth provider JWTs and resolves the caller to an internal driver ID.
 // If the driver does not yet exist, it is auto-provisioned from the token claims.
-func AuthMiddleware(validator *infrastructure.TokenValidator, provisionUC *application.ProvisionDriverUseCase) gin.HandlerFunc {
+func AuthMiddleware(validator *infrastructure.TokenValidator, provisioner DriverProvisioner) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		authHeader := c.GetHeader("Authorization")
 		if authHeader == "" {
@@ -31,7 +49,7 @@ func AuthMiddleware(validator *infrastructure.TokenValidator, provisionUC *appli
 			return
 		}
 
-		driver, err := provisionUC.Execute(c.Request.Context(), application.ProvisionDriverInput{
+		driver, err := provisioner.Execute(c.Request.Context(), ProvisionDriverInput{
 			ExternalAuthID: claims.ExternalAuthID,
 			Name:           claims.Name,
 			Email:          claims.Email,

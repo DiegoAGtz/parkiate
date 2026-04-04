@@ -34,7 +34,7 @@ func (uc *CreateVehicleUseCase) Execute(ctx context.Context, driverID uuid.UUID,
 	}
 
 	if err := uc.plateRepo.Create(ctx, plate); err != nil {
-		if strings.Contains(err.Error(), "unique") {
+		if errors.Is(err, domain.ErrDuplicatePlate) {
 			return nil, ErrPlateAlreadyRegistered
 		}
 		return nil, fmt.Errorf("create vehicle: %w", err)

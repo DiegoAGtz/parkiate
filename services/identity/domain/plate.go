@@ -2,9 +2,13 @@ package domain
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 )
+
+// ErrDuplicatePlate is returned when a plate number already exists for a driver.
+var ErrDuplicatePlate = errors.New("duplicate plate number")
 
 // Plate represents a driver's vehicle license plate
 type Plate struct {

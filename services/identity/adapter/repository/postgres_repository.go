@@ -9,6 +9,7 @@ import (
 	"github.com/diegoagtz/parking/shared/types"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
@@ -108,13 +109,6 @@ func (r *PostgresDriverRepository) FindByID(ctx context.Context, id uuid.UUID) (
 	return toDomainDriver(driver), nil
 }
 
-func (r *PostgresDriverRepository) UpdatePreferences(ctx context.Context, driverID uuid.UUID, notificationsEnabled bool) error {
-	return r.queries.UpdateDriverPreferences(ctx, db.UpdateDriverPreferencesParams{
-		ID:                   types.UUIDToPg(driverID),
-		NotificationsEnabled: notificationsEnabled,
-	})
-}
-
 func (r *PostgresDriverRepository) UpdateProfile(ctx context.Context, driverID uuid.UUID, name *string, phone *string) (*domain.Driver, error) {
 	pgName := pgtype.Text{Valid: false}
 	if name != nil {
@@ -152,7 +146,14 @@ func (r *PostgresPlateRepository) Create(ctx context.Context, p *domain.Plate) e
 		PlateNumber: p.PlateNumber,
 		IsDefault:   p.IsDefault,
 	})
-	return err
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return domain.ErrDuplicatePlate
+		}
+		return err
+	}
+	return nil
 }
 
 func (r *PostgresPlateRepository) FindByDriverID(ctx context.Context, driverID uuid.UUID) ([]*domain.Plate, error) {
