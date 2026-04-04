@@ -20,6 +20,7 @@ type Config struct {
 	AuthJWKSURL  string `env:"AUTH_JWKS_URL" envDefault:"http://localhost:8081/realms/parkiate/protocol/openid-connect/certs"`
 	AuthIssuer   string `env:"AUTH_ISSUER" envDefault:"http://localhost:8081/realms/parkiate"`
 	AuthAudience string `env:"AUTH_AUDIENCE" envDefault:"parkiate-api"`
+	DBSSLMode    string `env:"DB_SSL_MODE" envDefault:"disable"`
 }
 
 func LoadConfig() (*Config, error) {
@@ -40,6 +41,6 @@ func LoadConfig() (*Config, error) {
 }
 
 func (c *Config) DSN() string {
-	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=disable",
-		c.DBUser, c.DBPassword, c.DBHost, c.DBPort, c.DBName)
+	return fmt.Sprintf("postgres://%s:%s@%s:%d/%s?sslmode=%s",
+		c.DBUser, c.DBPassword, c.DBHost, c.DBPort, c.DBName, c.DBSSLMode)
 }

@@ -9,8 +9,8 @@ import (
 )
 
 type UpdateDriverProfileInput struct {
-	Name  *string `json:"name"`
-	Phone *string `json:"phone"`
+	Name  *string `json:"name" binding:"omitempty,min=1,max=100"`
+	Phone *string `json:"phone" binding:"omitempty,min=1,max=20"`
 }
 
 type UpdateDriverProfileUseCase struct {

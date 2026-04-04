@@ -226,8 +226,8 @@ ORDER BY r.check_in DESC
 `
 
 type GetReservationsByDriverIDParams struct {
-	DriverID pgtype.UUID
-	Column2  string
+	DriverID     pgtype.UUID
+	StatusFilter string
 }
 
 type GetReservationsByDriverIDRow struct {
@@ -245,7 +245,7 @@ type GetReservationsByDriverIDRow struct {
 }
 
 func (q *Queries) GetReservationsByDriverID(ctx context.Context, arg GetReservationsByDriverIDParams) ([]GetReservationsByDriverIDRow, error) {
-	rows, err := q.db.Query(ctx, getReservationsByDriverID, arg.DriverID, arg.Column2)
+	rows, err := q.db.Query(ctx, getReservationsByDriverID, arg.DriverID, arg.StatusFilter)
 	if err != nil {
 		return nil, err
 	}

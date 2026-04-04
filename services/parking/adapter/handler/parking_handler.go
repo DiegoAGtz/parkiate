@@ -60,43 +60,9 @@ const maxPinsLimit = 500
 //	@Failure		500			{object}	api.ErrorResponse
 //	@Router			/parkings [get]
 func (h *ParkingHandler) List(c *gin.Context) {
-	params := domain.ListParams{
-		Query: c.Query("query"),
-		Page:  1,
-		Limit: 20,
-	}
-
-	if pageStr := c.Query("page"); pageStr != "" {
-		if v, err := strconv.Atoi(pageStr); err == nil && v > 0 {
-			params.Page = v
-		}
-	}
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if v, err := strconv.Atoi(limitStr); err == nil && v > 0 && v <= maxListLimit {
-			params.Limit = v
-		}
-	}
-
-	latStr := c.Query("lat")
-	lngStr := c.Query("lng")
-	if latStr != "" && lngStr != "" {
-		lat, latErr := strconv.ParseFloat(latStr, 64)
-		lng, lngErr := strconv.ParseFloat(lngStr, 64)
-		if latErr != nil || lngErr != nil {
-			c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_params", "lat and lng must be valid numbers"))
-			return
-		}
-		params.Lat = &lat
-		params.Lng = &lng
-
-		if radiusStr := c.Query("radius_km"); radiusStr != "" {
-			if v, err := strconv.ParseFloat(radiusStr, 64); err == nil && v > 0 {
-				params.RadiusKm = v
-			}
-		}
-		if params.RadiusKm <= 0 {
-			params.RadiusKm = 5.0
-		}
+	params, ok := parseListParams(c, 20, maxListLimit)
+	if !ok {
+		return
 	}
 
 	result, err := h.discoveryUC.List(c.Request.Context(), params)
@@ -126,43 +92,9 @@ func (h *ParkingHandler) List(c *gin.Context) {
 //	@Failure		500			{object}	api.ErrorResponse
 //	@Router			/parkings/pins [get]
 func (h *ParkingHandler) Pins(c *gin.Context) {
-	params := domain.ListParams{
-		Query: c.Query("query"),
-		Page:  1,
-		Limit: 200,
-	}
-
-	if pageStr := c.Query("page"); pageStr != "" {
-		if v, err := strconv.Atoi(pageStr); err == nil && v > 0 {
-			params.Page = v
-		}
-	}
-	if limitStr := c.Query("limit"); limitStr != "" {
-		if v, err := strconv.Atoi(limitStr); err == nil && v > 0 && v <= maxPinsLimit {
-			params.Limit = v
-		}
-	}
-
-	latStr := c.Query("lat")
-	lngStr := c.Query("lng")
-	if latStr != "" && lngStr != "" {
-		lat, latErr := strconv.ParseFloat(latStr, 64)
-		lng, lngErr := strconv.ParseFloat(lngStr, 64)
-		if latErr != nil || lngErr != nil {
-			c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_params", "lat and lng must be valid numbers"))
-			return
-		}
-		params.Lat = &lat
-		params.Lng = &lng
-
-		if radiusStr := c.Query("radius_km"); radiusStr != "" {
-			if v, err := strconv.ParseFloat(radiusStr, 64); err == nil && v > 0 {
-				params.RadiusKm = v
-			}
-		}
-		if params.RadiusKm <= 0 {
-			params.RadiusKm = 5.0
-		}
+	params, ok := parseListParams(c, 200, maxPinsLimit)
+	if !ok {
+		return
 	}
 
 	result, err := h.discoveryUC.ListPins(c.Request.Context(), params)
@@ -416,6 +348,51 @@ func (h *ParkingHandler) CreateRating(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, toRatingResponse(rating))
+}
+
+// parseListParams extracts pagination and geo-filtering parameters from the request.
+// Returns false if the request should be aborted (invalid lat/lng already responded).
+func parseListParams(c *gin.Context, defaultLimit, maxLimit int) (domain.ListParams, bool) {
+	params := domain.ListParams{
+		Query: c.Query("query"),
+		Page:  1,
+		Limit: defaultLimit,
+	}
+
+	if pageStr := c.Query("page"); pageStr != "" {
+		if v, err := strconv.Atoi(pageStr); err == nil && v > 0 {
+			params.Page = v
+		}
+	}
+	if limitStr := c.Query("limit"); limitStr != "" {
+		if v, err := strconv.Atoi(limitStr); err == nil && v > 0 && v <= maxLimit {
+			params.Limit = v
+		}
+	}
+
+	latStr := c.Query("lat")
+	lngStr := c.Query("lng")
+	if latStr != "" && lngStr != "" {
+		lat, latErr := strconv.ParseFloat(latStr, 64)
+		lng, lngErr := strconv.ParseFloat(lngStr, 64)
+		if latErr != nil || lngErr != nil {
+			c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_params", "lat and lng must be valid numbers"))
+			return params, false
+		}
+		params.Lat = &lat
+		params.Lng = &lng
+
+		if radiusStr := c.Query("radius_km"); radiusStr != "" {
+			if v, err := strconv.ParseFloat(radiusStr, 64); err == nil && v > 0 {
+				params.RadiusKm = v
+			}
+		}
+		if params.RadiusKm <= 0 {
+			params.RadiusKm = 5.0
+		}
+	}
+
+	return params, true
 }
 
 func parseParkingID(c *gin.Context) (uuid.UUID, error) {

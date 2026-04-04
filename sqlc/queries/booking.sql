@@ -20,7 +20,7 @@ SELECT
 FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
 WHERE r.driver_id = $1
-AND ($2::text = '' OR r.status = $2::text)
+AND (sqlc.arg(status_filter)::text = '' OR r.status = sqlc.arg(status_filter)::text)
 ORDER BY r.check_in DESC;
 
 -- name: GetConfirmedReservationByDriverID :one

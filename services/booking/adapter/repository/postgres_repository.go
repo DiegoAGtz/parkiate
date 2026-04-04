@@ -53,8 +53,8 @@ func (r *PostgresReservationRepository) FindByID(ctx context.Context, id uuid.UU
 
 func (r *PostgresReservationRepository) FindByDriverID(ctx context.Context, driverID uuid.UUID, status string) ([]*domain.Reservation, error) {
 	rows, err := r.queries.GetReservationsByDriverID(ctx, db.GetReservationsByDriverIDParams{
-		DriverID: types.UUIDToPg(driverID),
-		Column2:  status,
+		DriverID:     types.UUIDToPg(driverID),
+		StatusFilter: status,
 	})
 	if err != nil {
 		return nil, err

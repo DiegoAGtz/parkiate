@@ -131,8 +131,9 @@ WHERE ps.parking_id = $1
 ORDER BY r.created_at DESC;
 
 -- name: GetRatingByReservationIDAndDriverID :one
-SELECT r.*
+SELECT r.*, d.name as driver_name
 FROM ratings r
+JOIN drivers d ON r.driver_id = d.id
 WHERE r.reservation_id = $1
 AND r.driver_id = $2
 LIMIT 1;

@@ -310,6 +310,7 @@ func (r *PostgresParkingRepository) FindRatingByReservationAndDriver(ctx context
 		ReservationID: types.PgToUUID(row.ReservationID),
 		Description:   desc,
 		Rating:        int(row.Rating),
+		DriverName:    row.DriverName,
 		CreatedAt:     row.CreatedAt.Time,
 	}, nil
 }

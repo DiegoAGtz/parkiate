@@ -292,8 +292,9 @@ func (q *Queries) GetParkingByID(ctx context.Context, id pgtype.UUID) (GetParkin
 }
 
 const getRatingByReservationIDAndDriverID = `-- name: GetRatingByReservationIDAndDriverID :one
-SELECT r.id, r.driver_id, r.reservation_id, r.description, r.rating, r.created_at
+SELECT r.id, r.driver_id, r.reservation_id, r.description, r.rating, r.created_at, d.name as driver_name
 FROM ratings r
+JOIN drivers d ON r.driver_id = d.id
 WHERE r.reservation_id = $1
 AND r.driver_id = $2
 LIMIT 1
@@ -304,9 +305,19 @@ type GetRatingByReservationIDAndDriverIDParams struct {
 	DriverID      pgtype.UUID
 }
 
-func (q *Queries) GetRatingByReservationIDAndDriverID(ctx context.Context, arg GetRatingByReservationIDAndDriverIDParams) (Rating, error) {
+type GetRatingByReservationIDAndDriverIDRow struct {
+	ID            pgtype.UUID
+	DriverID      pgtype.UUID
+	ReservationID pgtype.UUID
+	Description   pgtype.Text
+	Rating        int32
+	CreatedAt     pgtype.Timestamptz
+	DriverName    string
+}
+
+func (q *Queries) GetRatingByReservationIDAndDriverID(ctx context.Context, arg GetRatingByReservationIDAndDriverIDParams) (GetRatingByReservationIDAndDriverIDRow, error) {
 	row := q.db.QueryRow(ctx, getRatingByReservationIDAndDriverID, arg.ReservationID, arg.DriverID)
-	var i Rating
+	var i GetRatingByReservationIDAndDriverIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.DriverID,
@@ -314,6 +325,7 @@ func (q *Queries) GetRatingByReservationIDAndDriverID(ctx context.Context, arg G
 		&i.Description,
 		&i.Rating,
 		&i.CreatedAt,
+		&i.DriverName,
 	)
 	return i, err
 }
