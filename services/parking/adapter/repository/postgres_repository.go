@@ -176,6 +176,9 @@ func (r *PostgresParkingRepository) FindByID(ctx context.Context, id uuid.UUID) 
 func (r *PostgresParkingRepository) FindSpotByID(ctx context.Context, id uuid.UUID) (*domain.ParkingSpot, error) {
 	row, err := r.queries.GetSpotByID(ctx, types.UUIDToPg(id))
 	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
 		return nil, err
 	}
 

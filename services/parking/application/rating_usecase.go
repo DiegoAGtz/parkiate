@@ -71,7 +71,10 @@ func (uc *CreateRatingUseCase) Execute(ctx context.Context, reservationID uuid.U
 	}
 
 	existing, err := uc.repo.FindRatingByReservationAndDriver(ctx, reservationID, driverID)
-	if err == nil && existing != nil {
+	if err != nil && !errors.Is(err, domain.ErrNotFound) {
+		return nil, fmt.Errorf("create rating: check existing: %w", err)
+	}
+	if existing != nil {
 		return nil, ErrRatingAlreadySubmitted
 	}
 

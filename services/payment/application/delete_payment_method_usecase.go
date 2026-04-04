@@ -25,6 +25,9 @@ func NewDeletePaymentMethodUseCase(repo domain.PaymentMethodRepository) *DeleteP
 func (uc *DeletePaymentMethodUseCase) Execute(ctx context.Context, driverID uuid.UUID, methodID uuid.UUID) error {
 	method, err := uc.repo.FindByID(ctx, methodID)
 	if err != nil {
+		if errors.Is(err, domain.ErrNotFound) {
+			return ErrPaymentMethodNotFound
+		}
 		return fmt.Errorf("delete payment method: find: %w", err)
 	}
 
