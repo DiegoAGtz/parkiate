@@ -1,0 +1,162 @@
+# Parkiate Backend
+
+Backend API for Parkiate, a parking reservation platform that connects drivers with parking facilities.
+
+## Tech Stack
+
+- **Go 1.26** with [Gin](https://github.com/gin-gonic/gin) web framework
+- **PostgreSQL 18** with [pgx/v5](https://github.com/jackc/pgx) driver
+- **SQLC** for typesafe SQL query generation
+- **Keycloak** for authentication (JWT via JWKS)
+- **Task** ([taskfile.dev](https://taskfile.dev)) as task runner
+- **Docker Compose** for local development
+
+## Architecture
+
+Modular monolith with hexagonal (ports & adapters) design. Four bounded contexts:
+
+| Context    | Path                 | Responsibility                       |
+|------------|----------------------|--------------------------------------|
+| Identity   | `services/identity/` | Drivers, vehicles, JWT auth          |
+| Parking    | `services/parking/`  | Facility discovery, spots, ratings   |
+| Booking    | `services/booking/`  | Reservation lifecycle, pricing       |
+| Payment    | `services/payment/`  | Payment method tokens                |
+
+Each context follows a three-layer layout:
+
+```
+services/{context}/
+  domain/       # Entities, value objects, port interfaces
+  application/  # Use cases
+  adapter/
+    handler/    # Gin HTTP handlers (inbound)
+    repository/ # SQLC-backed repos (outbound)
+```
+
+## Prerequisites
+
+- [Go 1.26+](https://go.dev/dl/)
+- [Docker](https://docs.docker.com/get-docker/) and Docker Compose
+- [Task](https://taskfile.dev/installation/)
+- [golang-migrate](https://github.com/golang-migrate/migrate) CLI (for migration commands)
+- [SQLC](https://docs.sqlc.dev/en/latest/overview/install.html) (for query codegen)
+- [golangci-lint](https://golangci-lint.run/welcome/install/) (for linting)
+
+## Getting Started
+
+1. **Clone and configure:**
+
+   ```bash
+   git clone https://github.com/diegoagtz/parking.git
+   cd parking
+   cp .env.example .env
+   ```
+
+2. **Start everything (Docker + DB + migrations + build):**
+
+   ```bash
+   task init
+   ```
+
+   Or with seed data:
+
+   ```bash
+   task init:seeded
+   ```
+
+3. **Run the API with hot reload:**
+
+   ```bash
+   task dev:api
+   ```
+
+   The API will be available at `http://localhost:8080`.
+
+## Services
+
+Docker Compose provides these services:
+
+| Service  | Port(s)    | Description                          |
+|----------|------------|--------------------------------------|
+| db       | 5432       | PostgreSQL 18                        |
+| app      | 8080       | API server (with hot reload via Air) |
+| keycloak | 8081       | Identity provider (admin: admin/admin) |
+| mailpit  | 8025, 1025 | Email testing (web UI + SMTP)        |
+
+## Available Commands
+
+All commands use [Task](https://taskfile.dev):
+
+```bash
+# Setup
+task init              # Docker up, create DB, migrate, build
+task init:seeded       # Same as init + seed data
+
+# Development
+task dev:api           # Start API with hot reload
+task build             # Build binaries to bin/
+task fmt               # Format code (gofmt)
+task lint              # Run golangci-lint
+
+# Testing
+task test              # Unit tests with -race and coverage
+task test:integration  # Integration tests (build tag: integration)
+
+# Database
+task sqlc              # Regenerate Go from SQL queries
+task migrate:up        # Apply pending migrations
+task migrate:down      # Rollback one migration
+task migrate:create name=<name>  # Create new migration files
+task db:seed           # Populate DB with dummy data
+task db:cli            # Open psql shell
+```
+
+Run a single test:
+
+```bash
+go test -run TestFunctionName ./services/booking/application/...
+```
+
+## Environment Variables
+
+See `.env.example` for all available variables:
+
+| Variable       | Default                  | Description                    |
+|----------------|--------------------------|--------------------------------|
+| `DB_USER`      | `parkiate`               | PostgreSQL user                |
+| `DB_PASSWORD`  | `parkiate_secret`        | PostgreSQL password            |
+| `DB_NAME`      | `parkiate`               | Database name                  |
+| `DB_HOST`      | `localhost`              | Database host                  |
+| `DB_PORT`      | `5432`                   | Database port                  |
+| `DB_SSL_MODE`  | `disable`                | PostgreSQL SSL mode            |
+| `APP_ENV`      | `development`            | Environment (development/production) |
+| `APP_NAME`     | `parkiate`               | Application name               |
+| `APP_PORT`     | `8080`                   | API server port                |
+| `AUTH_JWKS_URL` | *(see .env.example)*    | Keycloak JWKS endpoint         |
+| `AUTH_ISSUER`  | *(see .env.example)*     | Expected JWT issuer            |
+| `AUTH_AUDIENCE`| `parkiate-api`           | Expected JWT audience          |
+
+## Project Structure
+
+```
+cmd/
+  api/           # API server entrypoint
+  seed/          # Database seeder
+  worker/        # Background worker
+services/
+  identity/      # Driver profiles, vehicles
+  parking/       # Parking facilities, spots, ratings
+  booking/       # Reservations
+  payment/       # Payment methods
+  shared/        # Shared DB layer (SQLC generated code)
+shared/
+  adapter/       # Cross-context adapters (ReservationVerifier)
+  handler/       # Shared HTTP helpers (MustDriverID, ErrResp)
+  infrastructure/# Config, logger, JWT
+  middleware/    # Auth middleware
+  types/         # Money, LatLng value objects
+sqlc/            # SQL queries and SQLC config
+migrations/      # Database migrations
+keycloak/        # Keycloak realm import config
+api/             # Swagger/OpenAPI types
+```
