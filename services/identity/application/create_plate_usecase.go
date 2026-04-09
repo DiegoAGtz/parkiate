@@ -12,20 +12,20 @@ import (
 
 var ErrPlateAlreadyRegistered = errors.New("plate already registered to this driver")
 
-type CreateVehicleInput struct {
+type CreatePlateInput struct {
 	Plate     string `json:"plate" binding:"required"`
 	IsDefault bool   `json:"isDefault"`
 }
 
-type CreateVehicleUseCase struct {
+type CreatePlateUseCase struct {
 	plateRepo domain.PlateRepository
 }
 
-func NewCreateVehicleUseCase(plateRepo domain.PlateRepository) *CreateVehicleUseCase {
-	return &CreateVehicleUseCase{plateRepo: plateRepo}
+func NewCreatePlateUseCase(plateRepo domain.PlateRepository) *CreatePlateUseCase {
+	return &CreatePlateUseCase{plateRepo: plateRepo}
 }
 
-func (uc *CreateVehicleUseCase) Execute(ctx context.Context, driverID uuid.UUID, input CreateVehicleInput) (*domain.Plate, error) {
+func (uc *CreatePlateUseCase) Execute(ctx context.Context, driverID uuid.UUID, input CreatePlateInput) (*domain.Plate, error) {
 	plate := &domain.Plate{
 		ID:          uuid.New(),
 		DriverID:    driverID,
@@ -37,7 +37,7 @@ func (uc *CreateVehicleUseCase) Execute(ctx context.Context, driverID uuid.UUID,
 		if errors.Is(err, domain.ErrDuplicatePlate) {
 			return nil, ErrPlateAlreadyRegistered
 		}
-		return nil, fmt.Errorf("create vehicle: %w", err)
+		return nil, fmt.Errorf("create plate: %w", err)
 	}
 
 	return plate, nil

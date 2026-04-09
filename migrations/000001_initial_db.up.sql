@@ -1,4 +1,5 @@
--- 000001_initial_schema.up.sql
+-- 000001_initial_db.up.sql
+-- Consolidated initial schema (combines all prior migrations)
 
 -- Enable UUID extension
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
@@ -8,7 +9,7 @@ CREATE TABLE "users" (
     "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     "name" VARCHAR(255) NOT NULL,
     "email" VARCHAR(255) UNIQUE NOT NULL,
-    "password_hash" VARCHAR(255) NOT NULL,
+    "external_auth_id" VARCHAR(255) UNIQUE NOT NULL,
     "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
@@ -21,7 +22,7 @@ CREATE TABLE "roles" (
 
 CREATE TABLE "drivers" (
     "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    "user_id" UUID NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "external_auth_id" VARCHAR(255) UNIQUE NOT NULL,
     "name" VARCHAR(255) NOT NULL,
     "email" VARCHAR(255) NOT NULL,
     "phone" VARCHAR(20),
@@ -46,6 +47,7 @@ CREATE TABLE "payment_methods" (
     "type" VARCHAR(50) NOT NULL, -- card, apple_pay, google_pay
     "provider_token" VARCHAR(255) NOT NULL,
     "last_four" VARCHAR(4),
+    "brand" VARCHAR(50),
     "is_default" BOOLEAN NOT NULL DEFAULT FALSE,
     "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
     "updated_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -56,7 +58,7 @@ CREATE TABLE "parking" (
     "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     "name" VARCHAR(255) NOT NULL,
     "address" TEXT NOT NULL,
-    "status" VARCHAR(50) NOT NULL, -- active, inactive, under_maintenance
+    "status" VARCHAR(50) NOT NULL, -- open, closed
     "latitude" DECIMAL(10, 8) NOT NULL,
     "longitude" DECIMAL(11, 8) NOT NULL,
     "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -88,6 +90,7 @@ CREATE TABLE "reservations" (
     "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
     "driver_id" UUID NOT NULL REFERENCES "drivers"("id"),
     "plate_id" UUID NOT NULL REFERENCES "driver_plates"("id"),
+    "parking_spot_id" UUID NOT NULL REFERENCES "parking_spots"("id"),
     "status" VARCHAR(50) NOT NULL, -- pending, confirmed, completed, cancelled
     "total_price" DECIMAL(12, 2) NOT NULL,
     "check_in" TIMESTAMP WITH TIME ZONE NOT NULL,
@@ -106,19 +109,27 @@ CREATE TABLE "timetables" (
 
 CREATE TABLE "ratings" (
     "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-    "user_id" UUID NOT NULL REFERENCES "users"("id"),
+    "driver_id" UUID NOT NULL REFERENCES "drivers"("id"),
     "reservation_id" UUID NOT NULL REFERENCES "reservations"("id"),
     "description" TEXT,
     "rating" INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
     "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
--- Join & Detail Tables
-CREATE TABLE "reservation_details" (
-    "reservation_id" UUID PRIMARY KEY REFERENCES "reservations"("id") ON DELETE CASCADE,
-    "parking_spot_id" UUID NOT NULL REFERENCES "parking_spots"("id")
+CREATE TABLE "payments" (
+    "id" UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    "reservation_id" UUID NOT NULL REFERENCES "reservations"("id"),
+    "driver_id" UUID NOT NULL REFERENCES "drivers"("id"),
+    "amount" DECIMAL(12, 2) NOT NULL,
+    "currency" VARCHAR(3) NOT NULL DEFAULT 'EUR',
+    "status" VARCHAR(50) NOT NULL, -- succeeded, pending, failed
+    "method" VARCHAR(50) NOT NULL, -- card, apple_pay, google_pay
+    "payment_method_id" UUID REFERENCES "payment_methods"("id"),
+    "wallet_token" TEXT,
+    "created_at" TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Join & Detail Tables
 CREATE TABLE "parking_spot_details" (
     "parking_spot_id" UUID NOT NULL REFERENCES "parking_spots"("id") ON DELETE CASCADE,
     "amenity_id" UUID NOT NULL REFERENCES "amenities"("id") ON DELETE CASCADE,

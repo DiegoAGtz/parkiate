@@ -9,25 +9,25 @@ import (
 	"github.com/google/uuid"
 )
 
-func TestCreateVehicleUseCase_Execute(t *testing.T) {
+func TestCreatePlateUseCase_Execute(t *testing.T) {
 	driverID := uuid.New()
 
 	tests := []struct {
 		name      string
-		input     CreateVehicleInput
+		input     CreatePlateInput
 		repo      *stubPlateRepo
 		wantErr   error
 		wantPlate string
 	}{
 		{
 			name:      "success with normalization: trims and uppercases",
-			input:     CreateVehicleInput{Plate: "  abc-123 ", IsDefault: true},
+			input:     CreatePlateInput{Plate: "  abc-123 ", IsDefault: true},
 			repo:      &stubPlateRepo{},
 			wantPlate: "ABC-123",
 		},
 		{
 			name:  "unique constraint returns ErrPlateAlreadyRegistered",
-			input: CreateVehicleInput{Plate: "ABC-123"},
+			input: CreatePlateInput{Plate: "ABC-123"},
 			repo: &stubPlateRepo{
 				createFn: func(_ context.Context, _ *domain.Plate) error {
 					return domain.ErrDuplicatePlate
@@ -37,7 +37,7 @@ func TestCreateVehicleUseCase_Execute(t *testing.T) {
 		},
 		{
 			name:  "generic repo error propagated",
-			input: CreateVehicleInput{Plate: "ABC-123"},
+			input: CreatePlateInput{Plate: "ABC-123"},
 			repo: &stubPlateRepo{
 				createFn: func(_ context.Context, _ *domain.Plate) error {
 					return errors.New("db connection lost")
@@ -49,7 +49,7 @@ func TestCreateVehicleUseCase_Execute(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			uc := NewCreateVehicleUseCase(tt.repo)
+			uc := NewCreatePlateUseCase(tt.repo)
 			plate, err := uc.Execute(context.Background(), driverID, tt.input)
 
 			if tt.wantErr != nil {

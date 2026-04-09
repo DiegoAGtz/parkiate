@@ -13,24 +13,24 @@ import (
 type DriverHandler struct {
 	getMeUC         *application.GetMeUseCase
 	updateProfileUC *application.UpdateDriverProfileUseCase
-	listVehiclesUC  *application.ListVehiclesUseCase
-	createVehicleUC *application.CreateVehicleUseCase
-	deleteVehicleUC *application.DeleteVehicleUseCase
+	listPlatesUC  *application.ListPlatesUseCase
+	createPlateUC *application.CreatePlateUseCase
+	deletePlateUC *application.DeletePlateUseCase
 }
 
 func NewDriverHandler(
 	getMeUC *application.GetMeUseCase,
 	updateProfileUC *application.UpdateDriverProfileUseCase,
-	listVehiclesUC *application.ListVehiclesUseCase,
-	createVehicleUC *application.CreateVehicleUseCase,
-	deleteVehicleUC *application.DeleteVehicleUseCase,
+	listPlatesUC *application.ListPlatesUseCase,
+	createPlateUC *application.CreatePlateUseCase,
+	deletePlateUC *application.DeletePlateUseCase,
 ) *DriverHandler {
 	return &DriverHandler{
 		getMeUC:         getMeUC,
 		updateProfileUC: updateProfileUC,
-		listVehiclesUC:  listVehiclesUC,
-		createVehicleUC: createVehicleUC,
-		deleteVehicleUC: deleteVehicleUC,
+		listPlatesUC:    listPlatesUC,
+		createPlateUC:   createPlateUC,
+		deletePlateUC:   deletePlateUC,
 	}
 }
 
@@ -92,19 +92,19 @@ func (h *DriverHandler) UpdateProfile(c *gin.Context) {
 	c.JSON(http.StatusOK, toDriverResponse(driver))
 }
 
-// ListVehicles godoc
+// ListPlates godoc
 //
-//	@Summary	List registered vehicles
+//	@Summary	List registered plates
 //	@Tags		Drivers
 //	@Produce	json
 //	@Security	BearerAuth
 //	@Success	200	{array}		handler.PlateResponse
 //	@Failure	500	{object}	api.ErrorResponse
-//	@Router		/drivers/me/vehicles [get]
-func (h *DriverHandler) ListVehicles(c *gin.Context) {
+//	@Router		/drivers/me/plates [get]
+func (h *DriverHandler) ListPlates(c *gin.Context) {
 	userID := shared_handler.MustDriverID(c)
 
-	plates, err := h.listVehiclesUC.Execute(c.Request.Context(), userID)
+	plates, err := h.listPlatesUC.Execute(c.Request.Context(), userID)
 	if err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
@@ -118,29 +118,29 @@ func (h *DriverHandler) ListVehicles(c *gin.Context) {
 	c.JSON(http.StatusOK, resp)
 }
 
-// CreateVehicle godoc
+// CreatePlate godoc
 //
-//	@Summary	Register a new vehicle
+//	@Summary	Register a new plate
 //	@Tags		Drivers
 //	@Accept		json
 //	@Produce	json
 //	@Security	BearerAuth
-//	@Param		body	body		application.CreateVehicleInput	true	"Vehicle data"
+//	@Param		body	body		application.CreatePlateInput	true	"Plate data"
 //	@Success	201		{object}	handler.PlateResponse
 //	@Failure	400		{object}	api.ErrorResponse
 //	@Failure	409		{object}	api.ErrorResponse
 //	@Failure	500		{object}	api.ErrorResponse
-//	@Router		/drivers/me/vehicles [post]
-func (h *DriverHandler) CreateVehicle(c *gin.Context) {
+//	@Router		/drivers/me/plates [post]
+func (h *DriverHandler) CreatePlate(c *gin.Context) {
 	userID := shared_handler.MustDriverID(c)
 
-	var input application.CreateVehicleInput
+	var input application.CreatePlateInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_input", err.Error()))
 		return
 	}
 
-	plate, err := h.createVehicleUC.Execute(c.Request.Context(), userID, input)
+	plate, err := h.createPlateUC.Execute(c.Request.Context(), userID, input)
 	if err != nil {
 		if errors.Is(err, application.ErrPlateAlreadyRegistered) {
 			c.JSON(http.StatusConflict, shared_handler.ErrResp("plate_taken", err.Error()))
@@ -154,21 +154,21 @@ func (h *DriverHandler) CreateVehicle(c *gin.Context) {
 	c.JSON(http.StatusCreated, toPlateResponse(plate))
 }
 
-// DeleteVehicle godoc
+// DeletePlate godoc
 //
-//	@Summary	Unregister a vehicle
+//	@Summary	Unregister a plate
 //	@Tags		Drivers
 //	@Produce	json
 //	@Security	BearerAuth
 //	@Param		plate	path	string	true	"Plate number"
 //	@Success	204		"No Content"
 //	@Failure	500		{object}	api.ErrorResponse
-//	@Router		/drivers/me/vehicles/{plate} [delete]
-func (h *DriverHandler) DeleteVehicle(c *gin.Context) {
+//	@Router		/drivers/me/plates/{plate} [delete]
+func (h *DriverHandler) DeletePlate(c *gin.Context) {
 	userID := shared_handler.MustDriverID(c)
 	plateNumber := c.Param("plate")
 
-	if err := h.deleteVehicleUC.Execute(c.Request.Context(), userID, plateNumber); err != nil {
+	if err := h.deletePlateUC.Execute(c.Request.Context(), userID, plateNumber); err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return

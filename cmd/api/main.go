@@ -125,11 +125,11 @@ func buildIdentityHandlers(queries *db.Queries, driverRepo *identity_repo.Postgr
 
 	getMeUC := identity_app.NewGetMeUseCase(driverRepo)
 	updateProfileUC := identity_app.NewUpdateDriverProfileUseCase(driverRepo)
-	listVehiclesUC := identity_app.NewListVehiclesUseCase(plateRepo)
-	createVehicleUC := identity_app.NewCreateVehicleUseCase(plateRepo)
-	deleteVehicleUC := identity_app.NewDeleteVehicleUseCase(plateRepo)
+	listPlatesUC := identity_app.NewListPlatesUseCase(plateRepo)
+	createPlateUC := identity_app.NewCreatePlateUseCase(plateRepo)
+	deletePlateUC := identity_app.NewDeletePlateUseCase(plateRepo)
 
-	return identity_handler.NewDriverHandler(getMeUC, updateProfileUC, listVehiclesUC, createVehicleUC, deleteVehicleUC)
+	return identity_handler.NewDriverHandler(getMeUC, updateProfileUC, listPlatesUC, createPlateUC, deletePlateUC)
 }
 
 func buildParkingHandlers(queries *db.Queries, reservationRepo booking_domain.ReservationRepository) (parking_domain.ParkingRepository, *parking_handler.ParkingHandler) {
@@ -240,9 +240,9 @@ func registerDriverRoutes(rg *gin.RouterGroup, h *identity_handler.DriverHandler
 	drivers := rg.Group("/drivers/me")
 	drivers.GET("", h.Me)
 	drivers.PATCH("", h.UpdateProfile)
-	drivers.GET("/vehicles", h.ListVehicles)
-	drivers.POST("/vehicles", h.CreateVehicle)
-	drivers.DELETE("/vehicles/:plate", h.DeleteVehicle)
+	drivers.GET("/plates", h.ListPlates)
+	drivers.POST("/plates", h.CreatePlate)
+	drivers.DELETE("/plates/:plate", h.DeletePlate)
 }
 
 func registerReservationRoutes(rg *gin.RouterGroup, rh *booking_handler.ReservationHandler, ph *parking_handler.ParkingHandler) {
