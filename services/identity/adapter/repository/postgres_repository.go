@@ -77,14 +77,23 @@ func (r *PostgresDriverRepository) Create(ctx context.Context, d *domain.Driver)
 		phone = pgtype.Text{String: *d.Phone, Valid: true}
 	}
 
-	_, err := r.queries.CreateDriver(ctx, db.CreateDriverParams{
+	row, err := r.queries.CreateDriver(ctx, db.CreateDriverParams{
 		ExternalAuthID:       d.ExternalAuthID,
 		Name:                 d.Name,
 		Email:                d.Email,
 		Phone:                phone,
 		NotificationsEnabled: d.NotificationsEnabled,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+
+	created := toDomainDriver(row)
+	d.ID = created.ID
+	d.CreatedAt = created.CreatedAt
+	d.UpdatedAt = created.UpdatedAt
+
+	return nil
 }
 
 func (r *PostgresDriverRepository) FindByExternalAuthID(ctx context.Context, externalAuthID string) (*domain.Driver, error) {
@@ -174,10 +183,10 @@ func (r *PostgresPlateRepository) FindByDriverID(ctx context.Context, driverID u
 	return result, nil
 }
 
-func (r *PostgresPlateRepository) Delete(ctx context.Context, driverID uuid.UUID, plateNumber string) error {
+func (r *PostgresPlateRepository) Delete(ctx context.Context, driverID uuid.UUID, plateID uuid.UUID) error {
 	return r.queries.DeleteDriverPlate(ctx, db.DeleteDriverPlateParams{
-		DriverID:    types.UUIDToPg(driverID),
-		PlateNumber: plateNumber,
+		DriverID: types.UUIDToPg(driverID),
+		ID:       types.UUIDToPg(plateID),
 	})
 }
 

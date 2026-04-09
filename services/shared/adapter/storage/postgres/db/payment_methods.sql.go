@@ -16,7 +16,7 @@ INSERT INTO payment_methods (
     driver_id, type, provider_token, last_four, brand, is_default
 ) VALUES (
     $1, $2, $3, $4, $5, $6
-) RETURNING id, driver_id, type, provider_token, last_four, is_default, created_at, updated_at, brand
+) RETURNING id, driver_id, type, provider_token, last_four, brand, is_default, created_at, updated_at
 `
 
 type CreatePaymentMethodParams struct {
@@ -44,10 +44,10 @@ func (q *Queries) CreatePaymentMethod(ctx context.Context, arg CreatePaymentMeth
 		&i.Type,
 		&i.ProviderToken,
 		&i.LastFour,
+		&i.Brand,
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Brand,
 	)
 	return i, err
 }
@@ -63,7 +63,7 @@ func (q *Queries) DeletePaymentMethod(ctx context.Context, id pgtype.UUID) error
 }
 
 const getPaymentMethodByID = `-- name: GetPaymentMethodByID :one
-SELECT id, driver_id, type, provider_token, last_four, is_default, created_at, updated_at, brand FROM payment_methods
+SELECT id, driver_id, type, provider_token, last_four, brand, is_default, created_at, updated_at FROM payment_methods
 WHERE id = $1 LIMIT 1
 `
 
@@ -76,16 +76,16 @@ func (q *Queries) GetPaymentMethodByID(ctx context.Context, id pgtype.UUID) (Pay
 		&i.Type,
 		&i.ProviderToken,
 		&i.LastFour,
+		&i.Brand,
 		&i.IsDefault,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.Brand,
 	)
 	return i, err
 }
 
 const getPaymentMethodsByDriverID = `-- name: GetPaymentMethodsByDriverID :many
-SELECT id, driver_id, type, provider_token, last_four, is_default, created_at, updated_at, brand FROM payment_methods
+SELECT id, driver_id, type, provider_token, last_four, brand, is_default, created_at, updated_at FROM payment_methods
 WHERE driver_id = $1
 ORDER BY created_at DESC
 `
@@ -105,10 +105,10 @@ func (q *Queries) GetPaymentMethodsByDriverID(ctx context.Context, driverID pgty
 			&i.Type,
 			&i.ProviderToken,
 			&i.LastFour,
+			&i.Brand,
 			&i.IsDefault,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.Brand,
 		); err != nil {
 			return nil, err
 		}

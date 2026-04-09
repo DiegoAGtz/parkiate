@@ -16,8 +16,8 @@ func NewDeletePlateUseCase(plateRepo domain.PlateRepository) *DeletePlateUseCase
 	return &DeletePlateUseCase{plateRepo: plateRepo}
 }
 
-func (uc *DeletePlateUseCase) Execute(ctx context.Context, driverID uuid.UUID, plateNumber string) error {
-	if err := uc.plateRepo.Delete(ctx, driverID, plateNumber); err != nil {
+func (uc *DeletePlateUseCase) Execute(ctx context.Context, driverID uuid.UUID, plateID uuid.UUID) error {
+	if err := uc.plateRepo.Delete(ctx, driverID, plateID); err != nil {
 		return fmt.Errorf("delete plate: %w", err)
 	}
 	return nil

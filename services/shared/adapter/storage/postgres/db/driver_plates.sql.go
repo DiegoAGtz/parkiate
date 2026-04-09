@@ -41,16 +41,16 @@ func (q *Queries) CreateDriverPlate(ctx context.Context, arg CreateDriverPlatePa
 
 const deleteDriverPlate = `-- name: DeleteDriverPlate :exec
 DELETE FROM driver_plates
-WHERE driver_id = $1 AND plate_number = $2
+WHERE driver_id = $1 AND id = $2
 `
 
 type DeleteDriverPlateParams struct {
-	DriverID    pgtype.UUID
-	PlateNumber string
+	DriverID pgtype.UUID
+	ID       pgtype.UUID
 }
 
 func (q *Queries) DeleteDriverPlate(ctx context.Context, arg DeleteDriverPlateParams) error {
-	_, err := q.db.Exec(ctx, deleteDriverPlate, arg.DriverID, arg.PlateNumber)
+	_, err := q.db.Exec(ctx, deleteDriverPlate, arg.DriverID, arg.ID)
 	return err
 }
 

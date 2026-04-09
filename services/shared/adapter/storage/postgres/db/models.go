@@ -20,13 +20,13 @@ type Amenity struct {
 
 type Driver struct {
 	ID                   pgtype.UUID
+	ExternalAuthID       string
 	Name                 string
 	Email                string
 	Phone                pgtype.Text
 	NotificationsEnabled bool
 	CreatedAt            pgtype.Timestamptz
 	UpdatedAt            pgtype.Timestamptz
-	ExternalAuthID       string
 }
 
 type DriverPlate struct {
@@ -91,10 +91,10 @@ type PaymentMethod struct {
 	Type          string
 	ProviderToken string
 	LastFour      pgtype.Text
+	Brand         pgtype.Text
 	IsDefault     bool
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	Brand         pgtype.Text
 }
 
 type Rating struct {
@@ -110,13 +110,13 @@ type Reservation struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
 	PlateID       pgtype.UUID
+	ParkingSpotID pgtype.UUID
 	Status        string
 	TotalPrice    decimal.Decimal
 	CheckIn       pgtype.Timestamptz
 	CheckOut      pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	ParkingSpotID pgtype.UUID
 }
 
 type ReservationAmenityDetail struct {
@@ -143,7 +143,7 @@ type User struct {
 	ID             pgtype.UUID
 	Name           string
 	Email          string
+	ExternalAuthID string
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
-	ExternalAuthID string
 }

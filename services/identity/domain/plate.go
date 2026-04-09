@@ -22,5 +22,5 @@ type Plate struct {
 type PlateRepository interface {
 	Create(ctx context.Context, plate *Plate) error
 	FindByDriverID(ctx context.Context, driverID uuid.UUID) ([]*Plate, error)
-	Delete(ctx context.Context, driverID uuid.UUID, plateNumber string) error
+	Delete(ctx context.Context, driverID uuid.UUID, plateID uuid.UUID) error
 }

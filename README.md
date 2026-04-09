@@ -72,6 +72,15 @@ services/{context}/
 
    The API will be available at `http://localhost:8080`.
 
+4. **Swagger docs:**
+
+   ```bash
+   task swagger         # Generate Swagger docs
+   task swagger:fmt     # Format Swagger annotations
+   ```
+
+   Browse the API docs at `http://localhost:8080/swagger/index.html`.
+
 ## Services
 
 Docker Compose provides these services:
@@ -109,6 +118,15 @@ task migrate:down      # Rollback one migration
 task migrate:create name=<name>  # Create new migration files
 task db:seed           # Populate DB with dummy data
 task db:cli            # Open psql shell
+
+# Auth tokens
+task token:driver      # Get a Bearer token for the default driver
+task token:admin       # Get a Bearer token for the default admin
+task token:manager     # Get a Bearer token for the default manager
+task token USER=<email> PASS=<password>  # Custom user token
+
+# Keycloak
+task keycloak:reset    # Reset Keycloak (re-imports realm on next start)
 ```
 
 Run a single test:
@@ -116,6 +134,46 @@ Run a single test:
 ```bash
 go test -run TestFunctionName ./services/booking/application/...
 ```
+
+## Authentication
+
+The API uses [Keycloak](https://www.keycloak.org/) as identity provider. Tokens are validated via JWKS (RS256).
+
+### Default Users
+
+| Role    | Email                  | Password     |
+|---------|------------------------|--------------|
+| Admin   | `admin@parkiate.dev`   | `admin123`   |
+| Driver  | `driver@parkiate.dev`  | `driver123`  |
+| Manager | `manager@parkiate.dev` | `manager123` |
+
+### Getting a Token
+
+Use the token tasks to get a Bearer token ready to use:
+
+```bash
+task token:driver    # outputs "Bearer eyJhbG..." and copies to clipboard
+task token:admin
+task token:manager
+```
+
+For a custom user:
+
+```bash
+task token USER=myuser@parkiate.dev PASS=mypassword
+```
+
+The token is printed to stdout and automatically copied to the clipboard (supports `pbcopy`, `xclip`, `xsel`, and `wl-copy`).
+
+### Using the Token
+
+Pass it in the `Authorization` header:
+
+```bash
+curl -H "Authorization: Bearer eyJhbG..." http://localhost:8080/api/v1/drivers/me
+```
+
+The Keycloak admin console is available at `http://localhost:8081` (credentials: `admin` / `admin`).
 
 ## Environment Variables
 

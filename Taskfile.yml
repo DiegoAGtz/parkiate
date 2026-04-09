@@ -65,6 +65,13 @@ tasks:
     requires:
       vars: [DB_HOST, DB_USER, DB_NAME]
 
+  keycloak:reset:
+    desc: "Reset Keycloak data (realm will be re-imported on next start)"
+    cmds:
+      - docker compose rm -sf keycloak
+      - docker volume rm -f backend_keycloak_data
+      - docker compose up -d keycloak
+
   db:seed:
     desc: "Populate database with dummy data (Inside Docker)"
     cmds:
@@ -140,12 +147,51 @@ tasks:
   swagger:
     desc: "Generate Swagger documentation"
     cmds:
-      - swag init -g cmd/api/main.go -o api/docs --parseDependency --parseInternal
+      - swag init -g cmd/api/main.go -o api/docs --parseDependency --parseInternal --useStructName
 
   swagger:fmt:
     desc: "Format Swagger annotations"
     cmds:
       - swag fmt -g cmd/api/main.go
+
+  token:
+    desc: "Get a Bearer token (usage: task token USER=driver@parkiate.dev PASS=driver123)"
+    silent: true
+    cmds:
+      - |
+        TOKEN=$(curl -s http://localhost:8081/realms/parkiate/protocol/openid-connect/token -d "client_id=parkiate-dev" -d "grant_type=password" -d "username={{.USER}}" -d "password={{.PASS}}" | jq -r '.access_token')
+        BEARER="Bearer $TOKEN"
+        echo "$BEARER"
+        if command -v pbcopy &>/dev/null; then printf '%s' "$BEARER" | pbcopy; elif command -v xclip &>/dev/null; then printf '%s' "$BEARER" | xclip -selection clipboard; elif command -v xsel &>/dev/null; then printf '%s' "$BEARER" | xsel --clipboard; elif command -v wl-copy &>/dev/null; then printf '%s' "$BEARER" | wl-copy; fi
+    requires:
+      vars: [USER, PASS]
+
+  token:driver:
+    desc: "Get a Bearer token for the default driver user"
+    silent: true
+    cmds:
+      - task: token
+        vars:
+          USER: "driver@parkiate.dev"
+          PASS: "driver123"
+
+  token:admin:
+    desc: "Get a Bearer token for the default admin user"
+    silent: true
+    cmds:
+      - task: token
+        vars:
+          USER: "admin@parkiate.dev"
+          PASS: "admin123"
+
+  token:manager:
+    desc: "Get a Bearer token for the default manager user"
+    silent: true
+    cmds:
+      - task: token
+        vars:
+          USER: "manager@parkiate.dev"
+          PASS: "manager123"
 
   test:
     desc: "Run unit tests"

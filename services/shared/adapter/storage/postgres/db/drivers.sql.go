@@ -16,7 +16,7 @@ INSERT INTO drivers (
     external_auth_id, name, email, phone, notifications_enabled
 ) VALUES (
     $1, $2, $3, $4, $5
-) RETURNING id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id
+) RETURNING id, external_auth_id, name, email, phone, notifications_enabled, created_at, updated_at
 `
 
 type CreateDriverParams struct {
@@ -38,19 +38,19 @@ func (q *Queries) CreateDriver(ctx context.Context, arg CreateDriverParams) (Dri
 	var i Driver
 	err := row.Scan(
 		&i.ID,
+		&i.ExternalAuthID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getDriverByExternalAuthID = `-- name: GetDriverByExternalAuthID :one
-SELECT id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id FROM drivers
+SELECT id, external_auth_id, name, email, phone, notifications_enabled, created_at, updated_at FROM drivers
 WHERE external_auth_id = $1 LIMIT 1
 `
 
@@ -59,19 +59,19 @@ func (q *Queries) GetDriverByExternalAuthID(ctx context.Context, externalAuthID 
 	var i Driver
 	err := row.Scan(
 		&i.ID,
+		&i.ExternalAuthID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getDriverByID = `-- name: GetDriverByID :one
-SELECT id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id FROM drivers
+SELECT id, external_auth_id, name, email, phone, notifications_enabled, created_at, updated_at FROM drivers
 WHERE id = $1 LIMIT 1
 `
 
@@ -80,13 +80,13 @@ func (q *Queries) GetDriverByID(ctx context.Context, id pgtype.UUID) (Driver, er
 	var i Driver
 	err := row.Scan(
 		&i.ID,
+		&i.ExternalAuthID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }
@@ -98,7 +98,7 @@ SET
     phone = COALESCE($2::varchar, phone),
     updated_at = CURRENT_TIMESTAMP
 WHERE id = $3
-RETURNING id, name, email, phone, notifications_enabled, created_at, updated_at, external_auth_id
+RETURNING id, external_auth_id, name, email, phone, notifications_enabled, created_at, updated_at
 `
 
 type UpdateDriverProfileParams struct {
@@ -112,13 +112,13 @@ func (q *Queries) UpdateDriverProfile(ctx context.Context, arg UpdateDriverProfi
 	var i Driver
 	err := row.Scan(
 		&i.ID,
+		&i.ExternalAuthID,
 		&i.Name,
 		&i.Email,
 		&i.Phone,
 		&i.NotificationsEnabled,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }

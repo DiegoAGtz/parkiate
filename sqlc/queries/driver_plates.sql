@@ -12,7 +12,7 @@ ORDER BY created_at DESC;
 
 -- name: DeleteDriverPlate :exec
 DELETE FROM driver_plates
-WHERE driver_id = $1 AND plate_number = $2;
+WHERE driver_id = $1 AND id = $2;
 
 -- name: UpdateDriverPreferences :exec
 UPDATE drivers

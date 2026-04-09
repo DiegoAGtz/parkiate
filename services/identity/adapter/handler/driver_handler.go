@@ -8,6 +8,7 @@ import (
 	identity_domain "github.com/diegoagtz/parking/services/identity/domain"
 	shared_handler "github.com/diegoagtz/parking/shared/handler"
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 )
 
 type DriverHandler struct {
@@ -160,15 +161,21 @@ func (h *DriverHandler) CreatePlate(c *gin.Context) {
 //	@Tags		Drivers
 //	@Produce	json
 //	@Security	BearerAuth
-//	@Param		plate	path	string	true	"Plate number"
+//	@Param		id	path	string	true	"Plate ID"
 //	@Success	204		"No Content"
+//	@Failure	400		{object}	api.ErrorResponse
 //	@Failure	500		{object}	api.ErrorResponse
-//	@Router		/drivers/me/plates/{plate} [delete]
+//	@Router		/drivers/me/plates/{id} [delete]
 func (h *DriverHandler) DeletePlate(c *gin.Context) {
 	userID := shared_handler.MustDriverID(c)
-	plateNumber := c.Param("plate")
 
-	if err := h.deletePlateUC.Execute(c.Request.Context(), userID, plateNumber); err != nil {
+	plateID, err := uuid.Parse(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusBadRequest, shared_handler.ErrResp("invalid_input", "invalid plate ID"))
+		return
+	}
+
+	if err := h.deletePlateUC.Execute(c.Request.Context(), userID, plateID); err != nil {
 		_ = c.Error(err)
 		c.JSON(http.StatusInternalServerError, shared_handler.ErrResp("internal_error", "an unexpected error occurred"))
 		return

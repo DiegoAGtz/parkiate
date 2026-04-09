@@ -40,7 +40,7 @@ INSERT INTO reservations (
     driver_id, parking_spot_id, plate_id, status, total_price, check_in, check_out
 ) VALUES (
     $1, $2, $3, $4, $5, $6, $7
-) RETURNING id, driver_id, plate_id, status, total_price, check_in, check_out, created_at, updated_at, parking_spot_id
+) RETURNING id, driver_id, plate_id, parking_spot_id, status, total_price, check_in, check_out, created_at, updated_at
 `
 
 type CreateReservationParams struct {
@@ -68,20 +68,20 @@ func (q *Queries) CreateReservation(ctx context.Context, arg CreateReservationPa
 		&i.ID,
 		&i.DriverID,
 		&i.PlateID,
+		&i.ParkingSpotID,
 		&i.Status,
 		&i.TotalPrice,
 		&i.CheckIn,
 		&i.CheckOut,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ParkingSpotID,
 	)
 	return i, err
 }
 
 const getConfirmedReservationByDriverID = `-- name: GetConfirmedReservationByDriverID :one
 SELECT
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    r.id, r.driver_id, r.plate_id, r.parking_spot_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
     dp.plate_number
 FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
@@ -94,13 +94,13 @@ type GetConfirmedReservationByDriverIDRow struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
 	PlateID       pgtype.UUID
+	ParkingSpotID pgtype.UUID
 	Status        string
 	TotalPrice    decimal.Decimal
 	CheckIn       pgtype.Timestamptz
 	CheckOut      pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	ParkingSpotID pgtype.UUID
 	PlateNumber   string
 }
 
@@ -111,13 +111,13 @@ func (q *Queries) GetConfirmedReservationByDriverID(ctx context.Context, driverI
 		&i.ID,
 		&i.DriverID,
 		&i.PlateID,
+		&i.ParkingSpotID,
 		&i.Status,
 		&i.TotalPrice,
 		&i.CheckIn,
 		&i.CheckOut,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ParkingSpotID,
 		&i.PlateNumber,
 	)
 	return i, err
@@ -125,7 +125,7 @@ func (q *Queries) GetConfirmedReservationByDriverID(ctx context.Context, driverI
 
 const getReservationByID = `-- name: GetReservationByID :one
 SELECT
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    r.id, r.driver_id, r.plate_id, r.parking_spot_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
     dp.plate_number
 FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
@@ -136,13 +136,13 @@ type GetReservationByIDRow struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
 	PlateID       pgtype.UUID
+	ParkingSpotID pgtype.UUID
 	Status        string
 	TotalPrice    decimal.Decimal
 	CheckIn       pgtype.Timestamptz
 	CheckOut      pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	ParkingSpotID pgtype.UUID
 	PlateNumber   string
 }
 
@@ -153,13 +153,13 @@ func (q *Queries) GetReservationByID(ctx context.Context, id pgtype.UUID) (GetRe
 		&i.ID,
 		&i.DriverID,
 		&i.PlateID,
+		&i.ParkingSpotID,
 		&i.Status,
 		&i.TotalPrice,
 		&i.CheckIn,
 		&i.CheckOut,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ParkingSpotID,
 		&i.PlateNumber,
 	)
 	return i, err
@@ -167,7 +167,7 @@ func (q *Queries) GetReservationByID(ctx context.Context, id pgtype.UUID) (GetRe
 
 const getReservationByIDAndDriverID = `-- name: GetReservationByIDAndDriverID :one
 SELECT
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    r.id, r.driver_id, r.plate_id, r.parking_spot_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
     dp.plate_number
 FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
@@ -185,13 +185,13 @@ type GetReservationByIDAndDriverIDRow struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
 	PlateID       pgtype.UUID
+	ParkingSpotID pgtype.UUID
 	Status        string
 	TotalPrice    decimal.Decimal
 	CheckIn       pgtype.Timestamptz
 	CheckOut      pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	ParkingSpotID pgtype.UUID
 	PlateNumber   string
 }
 
@@ -202,13 +202,13 @@ func (q *Queries) GetReservationByIDAndDriverID(ctx context.Context, arg GetRese
 		&i.ID,
 		&i.DriverID,
 		&i.PlateID,
+		&i.ParkingSpotID,
 		&i.Status,
 		&i.TotalPrice,
 		&i.CheckIn,
 		&i.CheckOut,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ParkingSpotID,
 		&i.PlateNumber,
 	)
 	return i, err
@@ -216,7 +216,7 @@ func (q *Queries) GetReservationByIDAndDriverID(ctx context.Context, arg GetRese
 
 const getReservationsByDriverID = `-- name: GetReservationsByDriverID :many
 SELECT
-    r.id, r.driver_id, r.plate_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at, r.parking_spot_id,
+    r.id, r.driver_id, r.plate_id, r.parking_spot_id, r.status, r.total_price, r.check_in, r.check_out, r.created_at, r.updated_at,
     dp.plate_number
 FROM reservations r
 JOIN driver_plates dp ON r.plate_id = dp.id
@@ -234,13 +234,13 @@ type GetReservationsByDriverIDRow struct {
 	ID            pgtype.UUID
 	DriverID      pgtype.UUID
 	PlateID       pgtype.UUID
+	ParkingSpotID pgtype.UUID
 	Status        string
 	TotalPrice    decimal.Decimal
 	CheckIn       pgtype.Timestamptz
 	CheckOut      pgtype.Timestamptz
 	CreatedAt     pgtype.Timestamptz
 	UpdatedAt     pgtype.Timestamptz
-	ParkingSpotID pgtype.UUID
 	PlateNumber   string
 }
 
@@ -257,13 +257,13 @@ func (q *Queries) GetReservationsByDriverID(ctx context.Context, arg GetReservat
 			&i.ID,
 			&i.DriverID,
 			&i.PlateID,
+			&i.ParkingSpotID,
 			&i.Status,
 			&i.TotalPrice,
 			&i.CheckIn,
 			&i.CheckOut,
 			&i.CreatedAt,
 			&i.UpdatedAt,
-			&i.ParkingSpotID,
 			&i.PlateNumber,
 		); err != nil {
 			return nil, err

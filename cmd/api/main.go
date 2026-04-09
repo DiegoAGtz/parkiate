@@ -242,7 +242,7 @@ func registerDriverRoutes(rg *gin.RouterGroup, h *identity_handler.DriverHandler
 	drivers.PATCH("", h.UpdateProfile)
 	drivers.GET("/plates", h.ListPlates)
 	drivers.POST("/plates", h.CreatePlate)
-	drivers.DELETE("/plates/:plate", h.DeletePlate)
+	drivers.DELETE("/plates/:id", h.DeletePlate)
 }
 
 func registerReservationRoutes(rg *gin.RouterGroup, rh *booking_handler.ReservationHandler, ph *parking_handler.ParkingHandler) {

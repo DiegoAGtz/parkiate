@@ -16,7 +16,7 @@ INSERT INTO users (
     name, email, external_auth_id
 ) VALUES (
     $1, $2, $3
-) RETURNING id, name, email, created_at, updated_at, external_auth_id
+) RETURNING id, name, email, external_auth_id, created_at, updated_at
 `
 
 type CreateUserParams struct {
@@ -32,15 +32,15 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.ID,
 		&i.Name,
 		&i.Email,
+		&i.ExternalAuthID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getUserByExternalAuthID = `-- name: GetUserByExternalAuthID :one
-SELECT id, name, email, created_at, updated_at, external_auth_id FROM users
+SELECT id, name, email, external_auth_id, created_at, updated_at FROM users
 WHERE external_auth_id = $1 LIMIT 1
 `
 
@@ -51,15 +51,15 @@ func (q *Queries) GetUserByExternalAuthID(ctx context.Context, externalAuthID st
 		&i.ID,
 		&i.Name,
 		&i.Email,
+		&i.ExternalAuthID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }
 
 const getUserByID = `-- name: GetUserByID :one
-SELECT id, name, email, created_at, updated_at, external_auth_id FROM users
+SELECT id, name, email, external_auth_id, created_at, updated_at FROM users
 WHERE id = $1 LIMIT 1
 `
 
@@ -70,9 +70,9 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (User, error)
 		&i.ID,
 		&i.Name,
 		&i.Email,
+		&i.ExternalAuthID,
 		&i.CreatedAt,
 		&i.UpdatedAt,
-		&i.ExternalAuthID,
 	)
 	return i, err
 }

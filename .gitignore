@@ -5,8 +5,10 @@ bin/
 tmp/
 # Swagger documentation (auto-generated)
 api/docs/
-# PostgreSQL data (local development)
+# Docker volumes (local development)
 postgres_data/
+# Keycloak H2 database (local runtime data)
+keycloak/h2/
 # Logs
 log/
 *.log
