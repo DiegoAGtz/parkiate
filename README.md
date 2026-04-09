@@ -175,6 +175,175 @@ curl -H "Authorization: Bearer eyJhbG..." http://localhost:8080/api/v1/drivers/m
 
 The Keycloak admin console is available at `http://localhost:8081` (credentials: `admin` / `admin`).
 
+### Client Applications
+
+Both Angular and Flutter apps are configured for OAuth 2.0 Authorization Code Flow (standard for SPAs and native apps).
+
+#### Authorization Code Flow
+
+```
+1. User clicks "Login" in app
+2. App redirects to Keycloak login page
+3. User logs in
+4. Keycloak redirects back to app with authorization code
+5. App exchanges code for access_token and refresh_token
+6. App stores tokens and uses access_token in Authorization header
+```
+
+#### Angular Setup
+
+Install `angular-oauth2-oidc`:
+
+```bash
+npm install angular-oauth2-oidc
+```
+
+Configure in your `AppModule`:
+
+```typescript
+import { AuthModule } from 'angular-oauth2-oidc';
+
+@NgModule({
+  imports: [AuthModule.forRoot()],
+  // ...
+})
+export class AppModule {}
+```
+
+Create an auth service:
+
+```typescript
+import { Injectable } from '@angular/core';
+import { OAuthService } from 'angular-oauth2-oidc';
+
+@Injectable({ providedIn: 'root' })
+export class AuthService {
+  constructor(private oauth: OAuthService) {
+    this.oauth.config = {
+      clientId: 'parkiate-angular',
+      redirectUrl: window.location.origin + '/callback',
+      issuer: 'http://localhost:8081/realms/parkiate',
+      scope: 'openid profile email',
+      responseType: 'code',
+    };
+    this.oauth.loadDiscoveryDocument();
+  }
+
+  login() {
+    this.oauth.initLoginFlow();
+  }
+
+  logout() {
+    this.oauth.logOut();
+  }
+
+  getToken(): string {
+    return this.oauth.getAccessToken();
+  }
+}
+```
+
+Add to HTTP interceptor:
+
+```typescript
+import { Injectable } from '@angular/core';
+import { HttpInterceptor, HttpRequest, HttpHandler, HttpEvent } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { AuthService } from './auth.service';
+
+@Injectable()
+export class AuthInterceptor implements HttpInterceptor {
+  constructor(private auth: AuthService) {}
+
+  intercept(req: HttpRequest<any>, next: HttpHandler): Observable<HttpEvent<any>> {
+    const token = this.auth.getToken();
+    if (token) {
+      req = req.clone({
+        setHeaders: { Authorization: `Bearer ${token}` }
+      });
+    }
+    return next.handle(req);
+  }
+}
+```
+
+#### Flutter Setup
+
+Add dependencies to `pubspec.yaml`:
+
+```yaml
+dependencies:
+  flutter_appauth: ^6.0.0
+  flutter_secure_storage: ^9.0.0
+```
+
+Create an auth service:
+
+```dart
+import 'package:flutter_appauth/flutter_appauth.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+
+class AuthService {
+  static const appAuth = FlutterAppAuth();
+  static const storage = FlutterSecureStorage();
+
+  static Future<bool> login() async {
+    try {
+      final result = await appAuth.authorizeAndExchangeCode(
+        AuthorizationTokenRequest(
+          'parkiate-flutter',
+          'com.parkiate.app://callback',
+          issuer: 'http://localhost:8081/realms/parkiate',
+          scopes: ['openid', 'profile', 'email'],
+          promptValues: ['login'],
+        ),
+      );
+
+      if (result != null) {
+        await storage.write(key: 'access_token', value: result.accessToken);
+        await storage.write(key: 'refresh_token', value: result.refreshToken);
+        return true;
+      }
+    } catch (e) {
+      print('Login failed: $e');
+    }
+    return false;
+  }
+
+  static Future<String?> getToken() async {
+    return await storage.read(key: 'access_token');
+  }
+
+  static Future<void> logout() async {
+    await storage.delete(key: 'access_token');
+    await storage.delete(key: 'refresh_token');
+  }
+}
+```
+
+Configure deep linking in `AndroidManifest.xml`:
+
+```xml
+<activity android:name=".MainActivity">
+  <intent-filter>
+    <action android:name="android.intent.action.VIEW" />
+    <category android:name="android.intent.category.DEFAULT" />
+    <category android:name="android.intent.category.BROWSABLE" />
+    <data
+      android:scheme="com.parkiate.app"
+      android:host="callback" />
+  </intent-filter>
+</activity>
+```
+
+Use in HTTP requests (via a custom Dio interceptor or similar):
+
+```dart
+final token = await AuthService.getToken();
+final dio = Dio();
+dio.options.headers['Authorization'] = 'Bearer $token';
+```
+
 ## Environment Variables
 
 See `.env.example` for all available variables:
